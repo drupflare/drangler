@@ -4,6 +4,7 @@ import { inflateRawSync } from 'node:zlib';
 import { resolveAuth } from '../cloudflare/auth';
 import type { ResolvedConfig, Setting } from '../config/file';
 import type { Context } from '../context';
+import { checkDashboard, renderDashboard } from '../dashboard/doctor';
 import { FindingError } from '../errors';
 import { emit, kv, table } from '../format';
 import { normaliseTarget, probeClaim, probeSite } from '../health/probe';
@@ -123,6 +124,8 @@ export interface DoctorOptions {
 	timeoutMs?: number;
 	/** whether a workspace was given, which decides one `not checked` row */
 	workspace?: string;
+	/** a spec passes a sleep that does not wait */
+	sleep?: (ms: number) => Promise<void>;
 }
 
 /** one row per setting: what it resolved to and what supplied it */
@@ -169,13 +172,15 @@ export async function runDoctor(ctx: Context, opts: DoctorOptions): Promise<void
 	const rows = opts.config === undefined ? [] : configRows(opts.config);
 	const source = opts.source === undefined ? null : await scoreSource(ctx, opts);
 	const site = opts.site === undefined ? null : await scoreSite(ctx, opts);
+	const dashboard = await checkDashboard(ctx, opts.config, opts.timeoutMs ?? 15_000, opts.sleep);
 	const report = {
 		tools,
 		auth,
 		missing: missing.map((t) => t.name),
 		config: Object.fromEntries(rows),
 		source,
-		site
+		site,
+		dashboard
 	};
 
 	emit(ctx.io, opts.json === true, report, () => {
@@ -198,6 +203,7 @@ export async function runDoctor(ctx: Context, opts: DoctorOptions): Promise<void
 			for (const tool of missing) lines.push(`  ${tool.name}: ${tool.install}`);
 		}
 		if (auth.remedy !== null) lines.push('', `next: ${auth.remedy}`);
+		lines.push('', ...renderDashboard(dashboard));
 		if (source !== null) lines.push('', ...renderSource(source));
 		if (site !== null) lines.push('', ...renderSite(site));
 		return lines;
@@ -211,6 +217,13 @@ export async function runDoctor(ctx: Context, opts: DoctorOptions): Promise<void
 			'source-broken',
 			`${source.findings.length} finding(s) on ${source.host}`,
 			`drangler doctor --source ${source.host} --root ${source.root} --json`
+		);
+	}
+	if (dashboard.findings.length > 0) {
+		throw new FindingError(
+			'dashboard-broken',
+			`${dashboard.findings.length} finding(s) on ${dashboard.origin}: ${dashboard.findings.join('; ')}`,
+			'drangler login'
 		);
 	}
 	if (site !== null && site.findings.length > 0) {

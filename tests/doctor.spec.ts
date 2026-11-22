@@ -5,6 +5,7 @@ import { EXIT, FindingError } from '../src/errors';
 import type { FetchLike } from '../src/health/probe';
 import { scriptedRunner, type CommandResult } from '../src/host/exec';
 import { memoryFiles } from '../src/host/files';
+import { memoryKeychain } from '../src/host/keychain';
 import { surveyPlan } from '../src/migrate/survey';
 import { run } from '../src/run';
 import { fail, ok, testContext, type TestContext } from './helpers';
@@ -264,5 +265,159 @@ describe('the parser', () => {
 		}) as unknown as FetchLike);
 		expect(await run(ctx, ['doctor', '--site', ORIGIN])).toBe(EXIT.OK);
 		expect(ctx.io.text()).toContain(ORIGIN);
+	});
+});
+
+describe('the dashboard check', () => {
+	const DASH = 'https://app.example.test';
+	const KEY = 'dfk_0123456789abcdefghijklmnopqrstuvwxyz';
+	const stored = (over: Record<string, unknown> = {}) =>
+		memoryKeychain({
+			[DASH]: JSON.stringify({
+				key: KEY,
+				organization: 'org_acme1234',
+				expiresAt: '2026-12-01T00:00:00.000Z',
+				...over
+			})
+		});
+	const withDash = (
+		fetch: FetchLike,
+		keychain = stored(),
+		env: NodeJS.ProcessEnv = { DRUPFLARE_DASHBOARD_URL: DASH }
+	) => testContext({ runner: scriptedRunner(TOOLS), env, fetch, dashboardKeychain: keychain });
+	const never = async () => {};
+
+	type Report = {
+		dashboard: {
+			signedIn: boolean;
+			reachable: boolean | null;
+			contract: string | null;
+			organization: string | null;
+			keyFrom: string | null;
+			expired: boolean;
+			findings: string[];
+		};
+	};
+
+	it('says it is not signed in, asks nothing of the network, and keeps the exit code', async () => {
+		const urls: string[] = [];
+		const ctx = withDash(
+			(async (input: unknown) => {
+				urls.push(String(input));
+				return new Response('{}');
+			}) as unknown as FetchLike,
+			memoryKeychain({})
+		);
+		await runDoctor(ctx, { json: true, config: resolveConfig(ctx) });
+		expect(urls).toEqual([]);
+		expect(ctx.io.json<Report>().dashboard.signedIn).toBe(false);
+		const text = withDash(fakeOk(), memoryKeychain({}));
+		await runDoctor(text, { config: resolveConfig(text) });
+		expect(text.io.text()).toContain('dashboard: not signed in to https://app.example.test');
+	});
+
+	function fakeOk(): FetchLike {
+		return (async (input: unknown, init?: RequestInit) => {
+			expect(String(input)).toBe(`${DASH}/api/v1/me`);
+			const headers = init?.headers as Record<string, string>;
+			expect(headers['drupflare-contract']).toBe('common=1.0');
+			return new Response('{"id":"u"}', { headers: { 'content-type': 'application/json' } });
+		}) as unknown as FetchLike;
+	}
+
+	it('reports a good key: organization, where it came from, reachable, contract accepted', async () => {
+		const ctx = withDash(fakeOk());
+		await runDoctor(ctx, { json: true, config: resolveConfig(ctx) });
+		const { dashboard } = ctx.io.json<Report>();
+		expect(dashboard).toMatchObject({
+			signedIn: true,
+			reachable: true,
+			contract: 'accepted',
+			organization: 'org_acme1234',
+			keyFrom: 'the system keychain',
+			expired: false,
+			findings: []
+		});
+		expect(ctx.io.stdout.join('\n')).not.toContain(KEY);
+		const text = withDash(fakeOk());
+		await runDoctor(text, { config: resolveConfig(text) });
+		expect(text.io.text()).toContain(
+			'as organization org_acme1234, key from the system keychain'
+		);
+	});
+
+	it('reads the key from the environment when one is set', async () => {
+		const ctx = withDash(fakeOk(), memoryKeychain({}), {
+			DRUPFLARE_DASHBOARD_URL: DASH,
+			DRUPFLARE_API_KEY: KEY
+		});
+		await runDoctor(ctx, { json: true, config: resolveConfig(ctx) });
+		expect(ctx.io.json<Report>().dashboard.keyFrom).toBe('DRUPFLARE_API_KEY');
+	});
+
+	it('follows the dashboard address of the project link', async () => {
+		const ctx = withDash(fakeOk(), stored(), {});
+		ctx.files = memoryFiles({
+			'/ws/worker/drangler.json': JSON.stringify({
+				dashboard: { url: DASH, site: 'site_aaaa1111' }
+			})
+		});
+		await runDoctor(ctx, { json: true, config: resolveConfig(ctx) });
+		expect(ctx.io.json<Report>().dashboard.reachable).toBe(true);
+	});
+
+	it.each([
+		[
+			'a refused key',
+			() => new Response('{"code":"unauthorized"}', { status: 401 }),
+			'rejected the key'
+		],
+		[
+			'a contract outside the range',
+			() => new Response('{"code":"x"}', { status: 426 }),
+			'outside the contract range'
+		]
+	])('turns %s into a finding with exit 3', async (_name, answer, finding) => {
+		const ctx = withDash((async () => answer()) as unknown as FetchLike);
+		const failure = await runDoctor(ctx, { json: true, config: resolveConfig(ctx) }).catch(
+			(e: unknown) => e
+		);
+		expect(failure).toBeInstanceOf(FindingError);
+		expect((failure as FindingError).exitCode).toBe(EXIT.FINDING);
+		expect((failure as FindingError).message).toContain(finding);
+		expect(ctx.io.json<Report>().dashboard.findings.join(' ')).toContain(finding);
+	});
+
+	it('reports an unreachable dashboard as a finding, after trying a read three times', async () => {
+		let tries = 0;
+		const ctx = withDash((async () => {
+			tries++;
+			throw new Error('connect ECONNREFUSED');
+		}) as unknown as FetchLike);
+		const failure = await runDoctor(ctx, {
+			json: true,
+			config: resolveConfig(ctx),
+			sleep: never
+		}).catch((e: unknown) => e);
+		expect(failure).toBeInstanceOf(FindingError);
+		expect(tries).toBe(3);
+		expect(ctx.io.json<Report>().dashboard.reachable).toBe(false);
+	});
+
+	it('reports an expired key without asking the dashboard anything', async () => {
+		const urls: string[] = [];
+		const ctx = withDash(
+			(async (input: unknown) => {
+				urls.push(String(input));
+				return new Response('{}');
+			}) as unknown as FetchLike,
+			stored({ expiresAt: '2026-01-01T00:00:00.000Z' })
+		);
+		const failure = await runDoctor(ctx, { json: true, config: resolveConfig(ctx) }).catch(
+			(e: unknown) => e
+		);
+		expect(failure).toBeInstanceOf(FindingError);
+		expect(urls).toEqual([]);
+		expect(ctx.io.json<Report>().dashboard).toMatchObject({ signedIn: true, expired: true });
 	});
 });
