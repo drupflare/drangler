@@ -14,6 +14,57 @@ import {
 	runVersions
 } from './commands/cf-worker';
 import { runConfigCheck, runConfigLevers, runConfigWhere } from './commands/config';
+import { runWhoami as runDashboardWhoami, runLogin, runLogout } from './commands/dashboard-auth';
+import {
+	runBackupsCreate,
+	runBackupsExport,
+	runBackupsList,
+	runBackupsRestore,
+	runBackupsVerify,
+	runBudgetGet,
+	runBudgetSet,
+	runConfigGet,
+	runConfigHistory,
+	runConfigRevert,
+	runConfigSet,
+	runDomainsHandoff,
+	runDomainsList,
+	runEnvironmentsCreate,
+	runEnvironmentsDelete,
+	runEnvironmentsList,
+	runKeysList,
+	runModulesAction,
+	runModulesCheck,
+	runModulesSearch,
+	runModulesThemeDefault,
+	runPreviewsCreate,
+	runPreviewsList,
+	runRemotesList,
+	runRemotesPull,
+	runRestorePointsList,
+	runRestorePointsRestore,
+	runSitesCleanup,
+	runSitesRename,
+	runUsage
+} from './commands/dashboard-owner';
+import {
+	runSitesLink,
+	runSitesPush,
+	runSitesRevert,
+	runSitesRevisions,
+	runSitesUnlink
+} from './commands/dashboard-push';
+import {
+	runOpsList,
+	runOpsRetry,
+	runOpsWatch,
+	runSitesCreate,
+	runSitesHealth,
+	runSitesInfo,
+	runSitesList,
+	runSitesRollback,
+	runSitesUpgrade
+} from './commands/dashboard-sites';
 import { runDoctor } from './commands/doctor';
 import { runDomainAdd, runDomainList, runDomainRemove } from './commands/domain';
 import { runEligibility } from './commands/eligibility';
@@ -66,6 +117,8 @@ import {
 } from './commands/workspace';
 import { resolveGlobals, withVerbosity, type GlobalOptions } from './config/globals';
 import type { Context } from './context';
+import { applyLink, siteRef } from './dashboard/link';
+import type { DashboardFlags } from './dashboard/session';
 import { UsageError } from './errors';
 import { preloadKeychain } from './owner-token';
 import { VERSION } from './version';
@@ -1225,7 +1278,717 @@ export function buildProgram(ctx: Context): Command {
 			});
 		});
 
-	const config = program.command('config').description('Inspect a wrangler configuration');
+	// #region dashboard
+	const dashboardUrlOption = [
+		'--dashboard-url <url>',
+		'the dashboard to talk to; also read from DRUPFLARE_DASHBOARD_URL (default https://app.drupflare.com)'
+	] as const;
+
+	/** the three flags every dashboard command shares; `--token` and `--account` are taken */
+	const withDashboard = (command: Command): Command =>
+		command
+			.option(...dashboardUrlOption)
+			.option(
+				'--dashboard-key <key>',
+				'a dashboard API key; also read from DRUPFLARE_API_KEY, then the keychain'
+			)
+			.option(
+				'--org <id>',
+				'the organization to act on; a key made by `login` already knows its own'
+			);
+
+	/** the polling flags of every command that starts an operation */
+	const withWait = (command: Command): Command =>
+		command
+			.option('--wait', 'follow the operation until it ends')
+			.option('--wait-timeout <ms>', 'with --wait, how long to follow it (default: 600000)')
+			.option(
+				'--interval <ms>',
+				'with --wait, the first pause between reads (default: 2000)'
+			);
+
+	/** the command's options with the project link filled in under every explicit flag */
+	const linked = <T extends object>(
+		bound: { ctx: Context; globals: GlobalOptions },
+		opts: T
+	): T & { globals: GlobalOptions } =>
+		applyLink(bound.ctx, bound.globals, {
+			...opts,
+			globals: bound.globals
+		} as T & { globals: GlobalOptions } & DashboardFlags);
+
+	const SITE_ARG = 'a site id or name; the site this project is linked to when omitted';
+
+	const DASHBOARD_NOTE =
+		'This talks to the dashboard with an API key. `drangler site` talks to a site directly with its owner token.';
+
+	program
+		.command('login')
+		.description('Sign in to the Drupflare dashboard, in the browser or with an API key')
+		.option(...dashboardUrlOption)
+		.option(
+			'--api-key <key>',
+			'store this key instead of signing in; also read from DRUPFLARE_API_KEY'
+		)
+		.option('--no-browser', 'print the sign-in address instead of opening it')
+		.option(
+			'--scope <scope...>',
+			'the permissions to ask for, space or comma separated (default: read, create, update and roll back sites, and read and retry operations)'
+		)
+		.option('--org <id>', 'the organization to ask for; you choose in the browser')
+		.addHelpText(
+			'after',
+			[
+				'',
+				'The browser flow is OAuth with PKCE and a redirect to 127.0.0.1. It makes an API key named',
+				'for this machine, limited to the organization and permissions you approve, and keeps it in the',
+				'system keychain (or a 0600 file in the global config when there is none). Nothing is stored',
+				'if the sign-in is cancelled or does not finish in 5 minutes.',
+				'',
+				'Examples:',
+				'  drangler login',
+				'  drangler login --no-browser',
+				'  drangler login --scope site.read operation.read',
+				'  drangler login --api-key dfk_...'
+			].join('\n')
+		)
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runLogin(bound.ctx, {
+				dashboardUrl: opts.dashboardUrl,
+				apiKey: opts.apiKey,
+				browser: opts.browser,
+				scope: opts.scope,
+				org: opts.org,
+				globals: bound.globals
+			});
+		});
+
+	program
+		.command('logout')
+		.description('Revoke the stored dashboard key and delete every local copy')
+		.option(...dashboardUrlOption)
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runLogout(bound.ctx, { dashboardUrl: opts.dashboardUrl, globals: bound.globals });
+		});
+
+	program
+		.command('whoami')
+		.description('Show the dashboard account, organization and key in use')
+		.option(...dashboardUrlOption)
+		.option('--dashboard-key <key>', 'a dashboard API key; also read from DRUPFLARE_API_KEY')
+		.option('--org <id>', 'show this organization instead of the one stored with the key')
+		.addHelpText(
+			'after',
+			['', 'For the Cloudflare credential, use `drangler cf whoami`.'].join('\n')
+		)
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runDashboardWhoami(bound.ctx, { ...opts, globals: bound.globals });
+		});
+
+	const sites = program
+		.command('sites')
+		.description('List, create, update and roll back sites through the dashboard')
+		.addHelpText('after', ['', DASHBOARD_NOTE].join('\n'));
+
+	withDashboard(sites.command('list'))
+		.description('List the sites of the organization')
+		.option('--limit <n>', 'stop after this many sites')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runSitesList(bound.ctx, linked(bound, opts));
+		});
+
+	withDashboard(sites.command('info'))
+		.argument('[site]', SITE_ARG)
+		.description('Show one site')
+		.action(async (site: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runSitesInfo(bound.ctx, siteRef(bound.globals, site), linked(bound, opts));
+		});
+
+	withWait(withDashboard(sites.command('create')))
+		.description('Create a site; the dashboard answers with an operation')
+		.requiredOption('--name <name>', 'the site name')
+		.addOption(
+			new Option('--kind <kind>', 'what to create').choices([
+				'drupal',
+				'nuxtpress',
+				'smoke',
+				'mylora',
+				'custom'
+			])
+		)
+		.option('--template <id>', 'a Drupal template id')
+		.option('--hostname-label <label>', 'the first part of the site address')
+		.option('--bundle <id>', 'a custom bundle the organization uploaded, for kind custom')
+		.addOption(
+			new Option('--plane <plane>', 'where it runs').choices(['managed', 'self-managed'])
+		)
+		.option(
+			'--connection <id>',
+			'a Cloudflare connection of the organization, for a self-managed site'
+		)
+		.option(
+			'--custom-host <hostname>',
+			'a hostname on a zone the connection can route; needs --zone'
+		)
+		.option('--zone <id>', 'the zone id for --custom-host')
+		.addHelpText(
+			'after',
+			[
+				'',
+				DASHBOARD_NOTE,
+				'',
+				'Examples:',
+				'  drangler sites create --name "Campus News" --template news --wait',
+				'  drangler sites create --name docs --kind nuxtpress --dry-run'
+			].join('\n')
+		)
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runSitesCreate(bound.ctx, linked(bound, opts));
+		});
+
+	withWait(withDashboard(sites.command('upgrade')))
+		.argument('[site]', SITE_ARG)
+		.description('Update a site to the current release; needs --yes')
+		.addHelpText(
+			'after',
+			[
+				'',
+				'The site keeps serving while the dashboard uploads the release and checks it, and puts the',
+				'old release back if the check fails. `drangler site upgrade` is the other path: it deploys',
+				'to your own Cloudflare account and talks to the site directly.',
+				'',
+				'Examples:',
+				'  drangler sites upgrade campus-news --yes --wait',
+				'  drangler sites upgrade site_abc12345 --dry-run'
+			].join('\n')
+		)
+		.action(async (site: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runSitesUpgrade(bound.ctx, siteRef(bound.globals, site), linked(bound, opts));
+		});
+
+	withWait(withDashboard(sites.command('rollback')))
+		.argument('[site]', SITE_ARG)
+		.description('Put the code of an earlier release back; needs --yes')
+		.requiredOption('--release <id>', 'the release to go back to')
+		.addHelpText(
+			'after',
+			[
+				'',
+				'Only the code goes back; the data stays as it is. The dashboard checks first, and when the',
+				'current release changed how the site stores data it refuses and names the options, which',
+				'you take in the dashboard.',
+				'',
+				'Examples:',
+				'  drangler sites rollback campus-news --release 2026.10.3 --yes --wait'
+			].join('\n')
+		)
+		.action(async (site: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runSitesRollback(bound.ctx, siteRef(bound.globals, site), linked(bound, opts));
+		});
+
+	withDashboard(sites.command('health'))
+		.argument('[site]', SITE_ARG)
+		.description('Read the health of a site; exits 3 unless it is healthy')
+		.action(async (site: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runSitesHealth(bound.ctx, siteRef(bound.globals, site), linked(bound, opts));
+		});
+
+	const ops = program
+		.command('ops')
+		.description('List, follow and retry dashboard operations')
+		.addHelpText('after', ['', DASHBOARD_NOTE].join('\n'));
+
+	withDashboard(ops.command('list'))
+		.argument('[site]', `${SITE_ARG}; the dashboard lists operations per site`)
+		.description('The operations of a site, newest first')
+		.option('--limit <n>', 'how many to list (default: 25)')
+		.action(async (site: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runOpsList(bound.ctx, siteRef(bound.globals, site), linked(bound, opts));
+		});
+
+	withDashboard(ops.command('watch'))
+		.argument('<id>', 'the operation id')
+		.description('Follow an operation until it ends')
+		.option('--wait-timeout <ms>', 'how long to follow it (default: 600000)')
+		.option('--interval <ms>', 'the first pause between reads (default: 2000)')
+		.addHelpText(
+			'after',
+			[
+				'',
+				'Exits 0 when it succeeded, 1 when it failed or was rolled back, 3 on timeout.'
+			].join('\n')
+		)
+		.action(async (id: string, opts, command) => {
+			const bound = bind(command);
+			await runOpsWatch(bound.ctx, id, linked(bound, opts));
+		});
+
+	withWait(withDashboard(ops.command('retry')))
+		.argument('<id>', 'the id of a failed operation')
+		.description('Start a failed operation again as a new one')
+		.action(async (id: string, opts, command) => {
+			const bound = bind(command);
+			await runOpsRetry(bound.ctx, id, linked(bound, opts));
+		});
+
+	// #region dashboard project and owner commands
+	/** every command below acts on one site: `--in`, else the one this project is linked to */
+	const withIn = (command: Command): Command =>
+		withDashboard(command).option('--in <site>', SITE_ARG);
+
+	const withLimit = (command: Command): Command =>
+		command.option('--limit <n>', 'stop after this many rows');
+
+	withDashboard(sites.command('link'))
+		.argument('<site>', 'a site id or name')
+		.description('Link this project to a dashboard site, in drangler.json')
+		.addHelpText(
+			'after',
+			[
+				'',
+				'Writes the site id and organization to the project drangler.json (and the dashboard address',
+				'when it is not the default). Never a key. Every dashboard command then takes this site when',
+				'none is named.',
+				'',
+				'Examples:',
+				'  drangler sites link campus-news'
+			].join('\n')
+		)
+		.action(async (site: string, opts, command) => {
+			const bound = bind(command);
+			await runSitesLink(bound.ctx, site, { ...opts, globals: bound.globals });
+		});
+
+	sites
+		.command('unlink')
+		.description('Remove the dashboard link from drangler.json')
+		.action(async (_opts, command) => {
+			const bound = bind(command);
+			await runSitesUnlink(bound.ctx, { globals: bound.globals });
+		});
+
+	withWait(withDashboard(sites.command('push')))
+		.argument('[path]', 'the project folder (default: the current directory)')
+		.description('Push a local build or custom code to the linked site; needs --yes')
+		.option('--to <site>', 'push to this site instead of the linked one')
+		.addOption(
+			new Option('--kind <kind>', 'say what the project is when both fit').choices([
+				'worker',
+				'drupal'
+			])
+		)
+		.option('--note <text>', 'the note kept with a Drupal edit in the code history')
+		.option('--only <name...>', 'push only these modules, themes or profiles')
+		.addHelpText(
+			'after',
+			[
+				'',
+				'A worker project has a wrangler.jsonc whose main is a built JavaScript file. The built folder',
+				'and the assets folder go up as one .tar.gz (at most 16 MiB), then the site is updated to it.',
+				'',
+				'A Drupal project has modules/custom, themes/custom or profiles/custom. Each module, theme or',
+				'profile is one request and is sent whole: a file of it that your folder lacks is removed from',
+				'the site, and a module that is not in your folder is left alone. A module cannot be split, so',
+				'one that is over 500 files or 1 MiB of JSON is refused. Files must be UTF-8 text.',
+				'',
+				'--dry-run lists the files and requests and sends nothing.',
+				'',
+				'Examples:',
+				'  drangler sites push --dry-run',
+				'  drangler sites push ./dist --yes --wait',
+				'  drangler sites push --only campus_news --note "Fix the footer" --yes'
+			].join('\n')
+		)
+		.action(async (path: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runSitesPush(bound.ctx, path, { ...opts, globals: bound.globals });
+		});
+
+	withDashboard(sites.command('revisions'))
+		.argument('[site]', SITE_ARG)
+		.description('The code history of a site, newest first')
+		.action(async (site: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runSitesRevisions(bound.ctx, site, linked(bound, opts));
+		});
+
+	withWait(withDashboard(sites.command('revert')))
+		.argument('<revision>', 'a revision id from `sites revisions`')
+		.argument('[site]', SITE_ARG)
+		.description('Put an earlier revision back, an edit or a release; needs --yes')
+		.action(async (revision: string, site: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runSitesRevert(bound.ctx, revision, site, linked(bound, opts));
+		});
+
+	withDashboard(sites.command('rename'))
+		.argument('<name>', 'the new name')
+		.argument('[site]', SITE_ARG)
+		.description('Rename a site found on a box; no other kind can be renamed')
+		.action(async (name: string, site: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runSitesRename(bound.ctx, name, site, linked(bound, opts));
+		});
+
+	withWait(withDashboard(sites.command('cleanup')))
+		.argument('[site]', SITE_ARG)
+		.description('Remove what a failed create left behind; needs --yes')
+		.action(async (site: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runSitesCleanup(bound.ctx, site, linked(bound, opts));
+		});
+
+	const OWNER_NOTE =
+		'The site is --in <site>, or the one this project is linked to. A write needs --yes, and --dry-run shows the request.';
+
+	const backups = program
+		.command('backups')
+		.description('List, make, test and restore backups of a dashboard site')
+		.addHelpText(
+			'after',
+			['', OWNER_NOTE, 'Downloading a backup needs a signed-in browser session.'].join('\n')
+		);
+
+	withLimit(withIn(backups.command('list')))
+		.description('The backups of a site, newest first')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runBackupsList(bound.ctx, linked(bound, opts));
+		});
+
+	withWait(withIn(backups.command('create')))
+		.description('Back up a site; the dump holds no secrets')
+		.option('--label <text>', 'a label for the backup')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runBackupsCreate(bound.ctx, linked(bound, opts));
+		});
+
+	withWait(withIn(backups.command('verify')))
+		.argument('<backup>', 'a backup id')
+		.description(
+			'Restore a backup into a scratch copy and check it; the live site is untouched'
+		)
+		.action(async (backup: string, opts, command) => {
+			const bound = bind(command);
+			await runBackupsVerify(bound.ctx, backup, linked(bound, opts));
+		});
+
+	withWait(withIn(backups.command('restore')))
+		.argument('<backup>', 'a backup id')
+		.requiredOption('--target <site>', 'the site whose database the restore replaces')
+		.description('Restore a backup into a site, replacing its database; needs --yes')
+		.action(async (backup: string, opts, command) => {
+			const bound = bind(command);
+			await runBackupsRestore(bound.ctx, backup, linked(bound, opts));
+		});
+
+	withIn(backups.command('export'))
+		.argument('<backup>', 'a backup id')
+		.description(
+			'Download a backup; the dashboard needs a browser session, so this prints its link'
+		)
+		.action(async (_backup: string, opts, command) => {
+			const bound = bind(command);
+			await runBackupsExport(bound.ctx, linked(bound, opts));
+		});
+
+	const restorePoints = program
+		.command('restore-points')
+		.description('The saved copies of a dashboard site and its point-in-time window')
+		.addHelpText('after', ['', OWNER_NOTE].join('\n'));
+
+	withLimit(withIn(restorePoints.command('list')))
+		.description('Saved copies, newest first, and the recovery window')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runRestorePointsList(bound.ctx, linked(bound, opts));
+		});
+
+	withIn(restorePoints.command('restore'))
+		.description('Restore to an earlier moment; needs a fresh sign-in, so this prints the link')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runRestorePointsRestore(bound.ctx, linked(bound, opts));
+		});
+
+	const modules = program
+		.command('modules')
+		.description('Search, check, install, enable and remove Drupal modules on a dashboard site')
+		.addHelpText('after', ['', OWNER_NOTE].join('\n'));
+
+	withIn(modules.command('search'))
+		.argument('[query]', 'part of a machine name or label')
+		.description('The module list for a site, with the state of each')
+		.addOption(
+			new Option('--state <state>', 'only this state').choices([
+				'verified',
+				'untested',
+				'blocked'
+			])
+		)
+		.addOption(new Option('--kind <kind>', 'only this kind').choices(['module', 'theme']))
+		.action(async (query: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runModulesSearch(bound.ctx, query, linked(bound, opts));
+		});
+
+	withIn(modules.command('check'))
+		.argument('<name>', 'a composer name such as drupal/pathauto')
+		.description('Ask the site whether it can take a module; changes nothing, exits 3 if not')
+		.action(async (name: string, opts, command) => {
+			const bound = bind(command);
+			await runModulesCheck(bound.ctx, name, linked(bound, opts));
+		});
+
+	for (const action of ['install', 'enable', 'remove'] as const) {
+		withWait(withIn(modules.command(action)))
+			.argument('<name>', 'a composer name such as drupal/pathauto')
+			.description(
+				{
+					install: 'Install a module or theme; it is not enabled by this; needs --yes',
+					enable: 'Enable an installed module or theme; needs --yes',
+					remove: 'Remove a module; refused while another enabled module needs it; needs --yes'
+				}[action]
+			)
+			.option('--confirm', 'confirm a module that has never run on a site')
+			.action(async (name: string, opts, command) => {
+				const bound = bind(command);
+				await runModulesAction(bound.ctx, action, name, linked(bound, opts));
+			});
+	}
+
+	withWait(withIn(modules.command('theme-default')))
+		.argument('<name>', 'an enabled theme')
+		.option('--target <which>', 'default or admin (default: default)')
+		.description('Make a theme the default or the admin theme; needs --yes')
+		.action(async (name: string, opts, command) => {
+			const bound = bind(command);
+			await runModulesThemeDefault(bound.ctx, name, linked(bound, opts));
+		});
+
+	const environments = program
+		.command('environments')
+		.description('List, create and delete staging and dev copies of a dashboard site')
+		.addHelpText('after', ['', OWNER_NOTE].join('\n'));
+
+	withIn(environments.command('list'))
+		.description('The staging, dev and preview copies of a site')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runEnvironmentsList(bound.ctx, linked(bound, opts));
+		});
+
+	withWait(withIn(environments.command('create')))
+		.requiredOption('--kind <kind>', 'staging or dev')
+		.option('--backup <id>', 'copy this backup (default: the newest restorable one)')
+		.description('Make a staging or dev copy; needs --yes')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runEnvironmentsCreate(bound.ctx, linked(bound, opts));
+		});
+
+	withWait(withIn(environments.command('delete')))
+		.argument('<environment>', 'an environment id')
+		.description('Delete an environment; the original site is untouched; needs --yes')
+		.action(async (id: string, opts, command) => {
+			const bound = bind(command);
+			await runEnvironmentsDelete(bound.ctx, id, linked(bound, opts));
+		});
+
+	const previews = program
+		.command('previews')
+		.description('List, create and delete temporary previews of a dashboard site')
+		.addHelpText('after', ['', OWNER_NOTE].join('\n'));
+
+	withIn(previews.command('list'))
+		.description('The previews of a site, with when each is deleted')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runPreviewsList(bound.ctx, linked(bound, opts));
+		});
+
+	withWait(withIn(previews.command('create')))
+		.option('--backup <id>', 'copy this backup (default: the newest restorable one)')
+		.option(
+			'--ttl-hours <n>',
+			'delete the preview after this many hours (1 to 336; default 72)'
+		)
+		.description('Make a temporary preview; needs --yes')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runPreviewsCreate(bound.ctx, linked(bound, opts));
+		});
+
+	withWait(withIn(previews.command('delete')))
+		.argument('<preview>', 'a preview id')
+		.description('Delete a preview now; needs --yes')
+		.action(async (id: string, opts, command) => {
+			const bound = bind(command);
+			await runEnvironmentsDelete(bound.ctx, id, linked(bound, opts));
+		});
+
+	const remotes = program
+		.command('remotes')
+		.description('The repositories attached to a dashboard site')
+		.addHelpText('after', ['', OWNER_NOTE].join('\n'));
+
+	withIn(remotes.command('list'))
+		.description('Attached repositories and the result of the last pull on each')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runRemotesList(bound.ctx, linked(bound, opts));
+		});
+
+	withWait(withIn(remotes.command('pull')))
+		.argument('<remote>', 'a remote id from `remotes list`')
+		.description('Pull a repository onto the site; needs --yes')
+		.action(async (id: string, opts, command) => {
+			const bound = bind(command);
+			await runRemotesPull(bound.ctx, id, linked(bound, opts));
+		});
+
+	const orgWide = (command: Command): Command =>
+		command.option('--org-wide', 'the organization instead of a site');
+
+	const budget = program
+		.command('budget')
+		.description('Read or set the spend budget of a dashboard site or organization')
+		.addHelpText(
+			'after',
+			[
+				'',
+				OWNER_NOTE,
+				'Raising a budget needs a fresh sign-in, which a key cannot give; drangler prints the page.'
+			].join('\n')
+		);
+
+	orgWide(withIn(budget.command('get')))
+		.description('The budget, the allowance and the views counted so far')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runBudgetGet(bound.ctx, linked(bound, opts));
+		});
+
+	orgWide(withIn(budget.command('set')))
+		.requiredOption('--percent <n>', 'the budget as a percent of the monthly allowance')
+		.addOption(
+			new Option('--enforcement <mode>', 'what happens at the budget')
+				.choices(['block', 'alert'])
+				.makeOptionMandatory()
+		)
+		.description('Set a budget; lowering it needs the billing role; needs --yes')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runBudgetSet(bound.ctx, linked(bound, opts));
+		});
+
+	orgWide(withIn(program.command('usage')))
+		.description('Views for one month, per day, for a site or the organization')
+		.option('--month <YYYY-MM>', 'the month (default: this one)')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runUsage(bound.ctx, linked(bound, opts));
+		});
+
+	const domains = program
+		.command('domains')
+		.description('The custom domains of a dashboard site')
+		.addHelpText('after', ['', OWNER_NOTE].join('\n'));
+
+	withIn(domains.command('list'))
+		.description('The domains that serve the site and the latest attach')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runDomainsList(bound.ctx, linked(bound, opts));
+		});
+
+	withIn(domains.command('attach'))
+		.argument('<hostname>', 'the domain to attach')
+		.description('Attach a domain; needs a fresh sign-in, so this prints the link')
+		.action(async (_hostname: string, opts, command) => {
+			const bound = bind(command);
+			await runDomainsHandoff(bound.ctx, 'domain-attach', linked(bound, opts));
+		});
+
+	withIn(domains.command('release'))
+		.argument('<hostname>', 'the domain to release')
+		.description('Release a domain; needs a fresh sign-in, so this prints the link')
+		.action(async (_hostname: string, opts, command) => {
+			const bound = bind(command);
+			await runDomainsHandoff(bound.ctx, 'domain-release', linked(bound, opts));
+		});
+
+	const keys = program
+		.command('keys')
+		.description('The API keys of the organization')
+		.addHelpText(
+			'after',
+			[
+				'',
+				'Making and revoking keys need a signed-in browser session: the API Keys page.'
+			].join('\n')
+		);
+
+	withLimit(withDashboard(keys.command('list')))
+		.description('Keys, their permissions and when each expires; secrets are never shown')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runKeysList(bound.ctx, linked(bound, opts));
+		});
+	// #endregion
+
+	const config = program
+		.command('config')
+		.description(
+			'Inspect a wrangler configuration, and read or change the settings of a dashboard site'
+		);
+
+	withIn(config.command('get'))
+		.argument('[setting]', 'one setting, by its key')
+		.option('--fresh', 'ask the site instead of using the stored copy')
+		.description(
+			'The settings this key can read, where each comes from, and where to change it'
+		)
+		.action(async (setting: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runConfigGet(bound.ctx, setting, linked(bound, opts));
+		});
+
+	withWait(withIn(config.command('set')))
+		.argument('<assignments...>', 'KEY=VALUE, one or more')
+		.description(
+			'Change runtime settings of a dashboard site; other groups are for the dashboard; needs --yes'
+		)
+		.action(async (assignments: string[], opts, command) => {
+			const bound = bind(command);
+			await runConfigSet(bound.ctx, assignments, linked(bound, opts));
+		});
+
+	withLimit(withIn(config.command('history')))
+		.description('The settings changes made through the dashboard, newest first')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runConfigHistory(bound.ctx, linked(bound, opts));
+		});
+
+	withWait(withIn(config.command('revert')))
+		.argument('<change>', 'a change id from `config history`')
+		.description('Put the settings of one change back to what they held before; needs --yes')
+		.action(async (change: string, opts, command) => {
+			const bound = bind(command);
+			await runConfigRevert(bound.ctx, change, linked(bound, opts));
+		});
 	config
 		.command('check')
 		.argument('<file>', 'path to wrangler.jsonc')
