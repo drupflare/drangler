@@ -365,6 +365,360 @@ host and its port; no route is written:</p>
 </code><button type="button">Copy</button></pre>
 
 <hr>
+<h2 id="dashboard" class="tsd-anchor-link">Dashboard<a href="#dashboard" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
+<p>These commands work against the Drupflare dashboard with an API key, the way <code>wrangler</code> works
+against Cloudflare from a project directory. They need no owner token and no checkout.
+<code>drangler site</code> is the other path: it talks to one site directly with that site's owner token.</p>
+<h3 id="signing-in" class="tsd-anchor-link">Signing In<a href="#signing-in" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<pre><code class="sh"><span class="hl-0">drangler</span><span class="hl-1"> </span><span class="hl-2">login</span>
+</code><button type="button">Copy</button></pre>
+
+<p>The browser opens. You pick the organization, the permissions and how long the key lasts (30 days
+unless you choose another), and approve from your signed-in session. drangler then holds an API key named
+for your machine, limited to that organization and those permissions. It appears on the API Keys
+page as a connected app. Nothing is stored if you cancel or the sign-in takes longer than 5 minutes.</p>
+<p>The flow is OAuth with PKCE. drangler listens on <code>127.0.0.1</code> on a random port for the one redirect
+and closes the listener when it arrives.</p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--no-browser</code></td>
+<td>print the sign-in address on stderr instead of opening it</td>
+</tr>
+<tr>
+<td><code>--scope &lt;scopes...&gt;</code></td>
+<td>the permissions to ask for, separated by spaces or commas</td>
+</tr>
+<tr>
+<td><code>--org &lt;id&gt;</code></td>
+<td>the organization to ask for; you choose in the browser</td>
+</tr>
+<tr>
+<td><code>--api-key &lt;key&gt;</code></td>
+<td>store this key instead of signing in; <code>DRUPFLARE_API_KEY</code> does the same</td>
+</tr>
+<tr>
+<td><code>--dashboard-url</code></td>
+<td>another dashboard; also <code>DRUPFLARE_DASHBOARD_URL</code>, <code>https</code> only, except for <code>127.0.0.1</code> and <code>localhost</code></td>
+</tr>
+</tbody>
+</table>
+<p>With no <code>--scope</code>, <code>login</code> asks to read, create, update and roll back sites, and to read and retry
+operations. Untick any of them in the browser. A key pasted with <code>--api-key</code> is checked with
+<code>GET /api/v1/me</code> before it is stored.</p>
+<p>A command finds the key in this order: <code>--dashboard-key</code>, <code>DRUPFLARE_API_KEY</code>, the system keychain
+under the service <code>drupflare-dashboard</code> with the dashboard origin as the account, then the global
+config under <code>dashboards[&quot;&lt;origin&gt;&quot;]</code> at mode <code>0600</code>. The key never goes in <code>drangler.json</code>. The
+organization, scopes and expiry are stored beside it.</p>
+<pre><code class="sh"><span class="hl-0">drangler</span><span class="hl-1"> </span><span class="hl-2">whoami</span><span class="hl-1"> </span><span class="hl-4"># account, organization, key name, scopes and expiry; the key shows as dfk_ab12...</span><br/><span class="hl-0">drangler</span><span class="hl-1"> </span><span class="hl-2">logout</span><span class="hl-1"> </span><span class="hl-4"># revoke the key, then delete every local copy</span>
+</code><button type="button">Copy</button></pre>
+
+<p><code>logout</code> deletes the local copies even when the dashboard cannot be reached, and says so. An expired
+key stops the command with a request to sign in again.</p>
+<p>A dashboard that sits behind Cloudflare Access (a staging copy, for example) turns a plain request
+away before the dashboard sees it. Set <code>CF_ACCESS_CLIENT_ID</code> and <code>CF_ACCESS_CLIENT_SECRET</code> to an
+Access service token and drangler sends both headers on every call to that dashboard, and to no other
+host. If only one of the two is set, it sends neither.</p>
+<h3 id="sites-and-operations" class="tsd-anchor-link">Sites and Operations<a href="#sites-and-operations" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Dashboard route</th>
+<th>Needs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sites list</code></td>
+<td><code>GET /api/v1/orgs/{org}/sites</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>sites info &lt;site&gt;</code></td>
+<td><code>GET /api/v1/sites/{id}</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>sites create --name &lt;name&gt;</code></td>
+<td><code>POST /api/v1/orgs/{org}/sites</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>sites upgrade &lt;site&gt;</code></td>
+<td><code>POST /api/v1/orgs/{org}/sites/{id}/upgrade</code></td>
+<td><code>--yes</code></td>
+</tr>
+<tr>
+<td><code>sites rollback &lt;site&gt; --release</code></td>
+<td><code>GET .../rollback-check</code>, then <code>POST .../rollback</code></td>
+<td><code>--yes</code></td>
+</tr>
+<tr>
+<td><code>sites health &lt;site&gt;</code></td>
+<td><code>GET /api/v1/orgs/{org}/sites/{id}/health</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>ops list &lt;site&gt;</code></td>
+<td><code>GET /api/v1/sites/{id}/operations</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>ops watch &lt;id&gt;</code></td>
+<td><code>GET /api/v1/orgs/{org}/operations/{id}</code>, until it ends</td>
+<td></td>
+</tr>
+<tr>
+<td><code>ops retry &lt;id&gt;</code></td>
+<td><code>POST /api/v1/orgs/{org}/operations/{id}/retry</code></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>A site argument is an id or a name. A key belongs to one organization, so <code>--org</code> is rarely needed;
+a key that reaches several asks for it. The dashboard lists operations per site, so <code>ops list</code> takes
+one.</p>
+<p>Creating, updating and rolling back a site start an operation. The command prints its id and
+<code>drangler ops watch &lt;id&gt;</code>. Add <code>--wait</code> to follow it to the end, <code>--wait-timeout &lt;ms&gt;</code> to bound that
+(default 600000) and <code>--interval &lt;ms&gt;</code> to set the first pause between reads. The pause grows by half
+each round up to 10 seconds. The global <code>--timeout</code> stays the per-request limit.</p>
+<pre><code class="sh"><span class="hl-0">drangler</span><span class="hl-1"> </span><span class="hl-2">sites</span><span class="hl-1"> </span><span class="hl-2">create</span><span class="hl-1"> </span><span class="hl-3">--name</span><span class="hl-1"> </span><span class="hl-2">&quot;Campus News&quot;</span><span class="hl-1"> </span><span class="hl-3">--template</span><span class="hl-1"> </span><span class="hl-2">news</span><span class="hl-1"> </span><span class="hl-3">--wait</span><br/><span class="hl-0">drangler</span><span class="hl-1"> </span><span class="hl-2">sites</span><span class="hl-1"> </span><span class="hl-2">upgrade</span><span class="hl-1"> </span><span class="hl-2">campus-news</span><span class="hl-1"> </span><span class="hl-3">--yes</span><span class="hl-1"> </span><span class="hl-3">--wait</span><br/><span class="hl-0">drangler</span><span class="hl-1"> </span><span class="hl-2">sites</span><span class="hl-1"> </span><span class="hl-2">rollback</span><span class="hl-1"> </span><span class="hl-2">campus-news</span><span class="hl-1"> </span><span class="hl-3">--release</span><span class="hl-1"> </span><span class="hl-7">2026.10.3</span><span class="hl-1"> </span><span class="hl-3">--yes</span><br/><span class="hl-0">drangler</span><span class="hl-1"> </span><span class="hl-2">sites</span><span class="hl-1"> </span><span class="hl-2">health</span><span class="hl-1"> </span><span class="hl-2">campus-news</span><span class="hl-1"> </span><span class="hl-3">--json</span>
+</code><button type="button">Copy</button></pre>
+
+<p><code>--dry-run</code> prints the request and sends nothing, so a site name stays a <code>{site}</code> placeholder in the
+path. Every call that starts an operation carries an <code>Idempotency-Key</code>, one per command and the same
+on every retry. A <code>429</code> is retried after its <code>Retry-After</code>, up to three times. A read that hits a
+network error is retried twice. A write is never retried after a network error, since it may have
+run; read the state with <code>ops list</code> first.</p>
+<p><code>--json</code> prints one object. A failure under <code>--json</code> prints the error object with the operation or
+health tree inside it as <code>report</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0</code></td>
+<td>done</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td>the operation failed or was rolled back, the key was refused or expired, or the dashboard did not answer</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td>bad input, no key, or an unknown site</td>
+</tr>
+<tr>
+<td><code>3</code></td>
+<td>the operation is still running after <code>--wait-timeout</code>, the site is not healthy, a rollback was refused, or the action needs the browser</td>
+</tr>
+</tbody>
+</table>
+<h3 id="linking-a-project" class="tsd-anchor-link">Linking a Project<a href="#linking-a-project" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<pre><code class="sh"><span class="hl-0">drangler</span><span class="hl-1"> </span><span class="hl-2">sites</span><span class="hl-1"> </span><span class="hl-2">link</span><span class="hl-1"> </span><span class="hl-2">campus-news</span>
+</code><button type="button">Copy</button></pre>
+
+<p>This looks the site up and writes its id and organization to the project <code>drangler.json</code>, plus the
+dashboard address when it is not the default. A key is never written there. From then on every
+<code>sites</code>, <code>ops</code> and owner command takes that site when you name none, and <code>--org</code> and <code>--dashboard-url</code>
+fall back to the link. A site named on the command line wins over the link.</p>
+<p><code>drangler sites unlink</code> removes the block and keeps the rest of the file. The owner commands below
+take <code>--in &lt;site&gt;</code> for a site other than the linked one; <code>sites</code> and <code>ops</code> commands take it as the
+last argument.</p>
+<h3 id="pushing" class="tsd-anchor-link">Pushing<a href="#pushing" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<pre><code class="sh"><span class="hl-0">drangler</span><span class="hl-1"> </span><span class="hl-2">sites</span><span class="hl-1"> </span><span class="hl-2">push</span><span class="hl-1"> </span><span class="hl-3">--dry-run</span><br/><span class="hl-0">drangler</span><span class="hl-1"> </span><span class="hl-2">sites</span><span class="hl-1"> </span><span class="hl-2">push</span><span class="hl-1"> </span><span class="hl-3">--yes</span><span class="hl-1"> </span><span class="hl-3">--wait</span>
+</code><button type="button">Copy</button></pre>
+
+<p><code>push</code> looks at the folder (the current one, or the path you give) and picks a route from what is
+on disk. It prints that route before it sends anything.</p>
+<table>
+<thead>
+<tr>
+<th>Project</th>
+<th>Route</th>
+<th>Site kind</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A <code>wrangler.jsonc</code> or <code>wrangler.json</code> whose <code>main</code> is a built <code>.js</code> file</td>
+<td><code>POST /orgs/{org}/custom-bundles</code>, then <code>POST .../bundle</code></td>
+<td><code>custom</code></td>
+</tr>
+<tr>
+<td><code>modules/custom</code>, <code>themes/custom</code> or <code>profiles/custom</code>, also under <code>web/</code></td>
+<td><code>POST .../modify</code>, one request per module, theme or profile</td>
+<td><code>drupal</code></td>
+</tr>
+</tbody>
+</table>
+<p>If a folder fits both, <code>--kind worker</code> or <code>--kind drupal</code> settles it.</p>
+<p>A worker push sends the config, <code>main</code>, the folder <code>main</code> sits in, and the folder <code>assets.directory</code>
+names, as one <code>.tar.gz</code>. If <code>main</code> is at the top level, only that file goes, never the project root.
+<code>node_modules</code>, <code>.git</code>, <code>.wrangler</code>, <code>.env*</code> and <code>.dev.vars*</code> are never included. The archive can be
+16 MiB, 40 MiB unpacked and 20,000 files; drangler refuses a larger build before uploading it. The
+dashboard answers with findings. A blocking finding stops the push and is printed. The earlier
+bundle stays in the code history.</p>
+<p>A Drupal push sends each module, theme or profile whole. A file of it that your folder lacks is
+removed from the site, and a module that is not in your folder is left alone. A module cannot be
+split across requests, so one with more than 500 files or more than 1 MiB of JSON is refused, and a
+file that is not UTF-8 text is refused with its name. <code>--only &lt;name...&gt;</code> pushes some of them and
+<code>--note</code> sets the note kept in the code history. With more than one module, each request waits for
+the one before it, and the push stops at the first that fails.</p>
+<p><code>--dry-run</code> lists every file with its size and every request, and sends nothing, not even a read.
+A real push needs <code>--yes</code>, reads the code history to say what the site runs now, and checks that the
+site kind matches the project.</p>
+<pre><code class="sh"><span class="hl-0">drangler</span><span class="hl-1"> </span><span class="hl-2">sites</span><span class="hl-1"> </span><span class="hl-2">revisions</span><span class="hl-1">      </span><span class="hl-4"># the code history, newest first</span><br/><span class="hl-0">drangler</span><span class="hl-1"> </span><span class="hl-2">sites</span><span class="hl-1"> </span><span class="hl-2">revert</span><span class="hl-1"> </span><span class="hl-2">rev_...</span><span class="hl-1"> </span><span class="hl-4"># put an edit or a release back; needs --yes</span>
+</code><button type="button">Copy</button></pre>
+
+<h3 id="owner-commands" class="tsd-anchor-link">Owner Commands<a href="#owner-commands" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>These act on one site, <code>--in &lt;site&gt;</code> or the linked one. A write needs <code>--yes</code>, starts an operation
+(add <code>--wait</code>), carries an <code>Idempotency-Key</code> and takes <code>--dry-run</code>. Every command takes <code>--json</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>backups list</code>, <code>create</code>, <code>verify &lt;id&gt;</code>, <code>restore &lt;id&gt; --target</code></td>
+<td>Back up, test a backup in a scratch copy, or replace a database</td>
+</tr>
+<tr>
+<td><code>restore-points list</code></td>
+<td>Saved copies and the point-in-time window</td>
+</tr>
+<tr>
+<td><code>modules search</code>, <code>check</code>, <code>install</code>, <code>enable</code>, <code>remove</code></td>
+<td>Find a module, ask the site if it fits, and change what it runs</td>
+</tr>
+<tr>
+<td><code>modules theme-default &lt;name&gt; --target default|admin</code></td>
+<td>Choose the default or admin theme</td>
+</tr>
+<tr>
+<td><code>config get</code>, <code>set KEY=VALUE</code>, <code>history</code>, <code>revert &lt;change&gt;</code></td>
+<td>Read runtime settings, change them, and undo a change</td>
+</tr>
+<tr>
+<td><code>environments list</code>, <code>create --kind</code>, <code>delete &lt;id&gt;</code></td>
+<td>Staging and dev copies</td>
+</tr>
+<tr>
+<td><code>previews list</code>, <code>create</code>, <code>delete &lt;id&gt;</code></td>
+<td>Temporary copies; <code>--ttl-hours</code> sets when one is deleted (1 to 336)</td>
+</tr>
+<tr>
+<td><code>remotes list</code>, <code>pull &lt;id&gt;</code></td>
+<td>Repositories attached to the site</td>
+</tr>
+<tr>
+<td><code>budget get</code>, <code>set --percent --enforcement</code></td>
+<td>The spend budget; <code>--org-wide</code> for the organization</td>
+</tr>
+<tr>
+<td><code>usage [--month YYYY-MM]</code></td>
+<td>Views per day; <code>--org-wide</code> for the organization</td>
+</tr>
+<tr>
+<td><code>domains list</code></td>
+<td>The domains that serve the site</td>
+</tr>
+<tr>
+<td><code>keys list</code></td>
+<td>The keys of the organization; secrets are never shown</td>
+</tr>
+<tr>
+<td><code>sites rename &lt;name&gt;</code>, <code>sites cleanup</code></td>
+<td>Rename a site found on a box; clean up a failed create</td>
+</tr>
+</tbody>
+</table>
+<p><code>config set</code> reads the site's settings first and sends their etag, so a change made elsewhere since
+is noticed. It changes only settings in the runtime group, and each one must be editable; a setting
+in another group is refused with the dashboard link. Numbers are sent as numbers where the setting
+takes one.</p>
+<h3 id="what-a-key-cannot-do" class="tsd-anchor-link">What a Key Cannot Do<a href="#what-a-key-cannot-do" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p>A key never deletes a site, changes domains, adopts or imports a site, reveals an owner token,
+creates or revokes keys from the keys screen, or does anything that asks for a fresh sign-in.
+drangler does not retry these. It prints one line with the reason and the dashboard page that does
+the job, and exits <code>3</code>:</p>
+<pre><code class="text">drangler: attaching a domain needs a fresh sign-in, which a key cannot give; do it in the dashboard: https://app.drupflare.com/sites/site_.../domain
+</code><button type="button">Copy</button></pre>
+
+<table>
+<thead>
+<tr>
+<th>To do this</th>
+<th>Do it here</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Download a backup</td>
+<td>the site's Restore Points page</td>
+<td>needs a signed-in session</td>
+</tr>
+<tr>
+<td>Restore to a moment in time</td>
+<td>the site's Restore Points page</td>
+<td>needs a fresh sign-in</td>
+</tr>
+<tr>
+<td>Attach or release a domain</td>
+<td>the site's Domain page</td>
+<td>needs a fresh sign-in</td>
+</tr>
+<tr>
+<td>Raise a budget</td>
+<td>the Budget page</td>
+<td>needs a fresh sign-in</td>
+</tr>
+<tr>
+<td>Change a setting outside runtime</td>
+<td>the site's Config page</td>
+<td>outside what a key may change</td>
+</tr>
+<tr>
+<td>Delete a site, adopt, import, cut over</td>
+<td>the site page</td>
+<td>needs a fresh sign-in</td>
+</tr>
+<tr>
+<td>Reveal an owner token</td>
+<td>the site page</td>
+<td>needs a fresh sign-in</td>
+</tr>
+<tr>
+<td>Create or revoke a key</td>
+<td>the API Keys page</td>
+<td>needs a fresh sign-in or a session</td>
+</tr>
+</tbody>
+</table>
+<p><code>backups export</code>, <code>restore-points restore</code>, <code>domains attach</code> and <code>domains release</code> exist so the
+command you would type prints that line without sending a request. A refusal the dashboard does not
+mark is recognized by its route, and reads as a missing permission or scope on any other. <code>drangler whoami</code> shows the scopes the key holds.</p>
+<h3 id="checking-the-setup" class="tsd-anchor-link">Checking the Setup<a href="#checking-the-setup" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h3>
+<p><code>drangler doctor</code> also reports the dashboard: whether you are signed in, where the key came from,
+the organization, when the key expires, whether the dashboard answers and whether it accepts this
+version. Not being signed in is reported and does not change the exit code. An expired or refused
+key, an unreachable dashboard or a version the dashboard rejects exits <code>3</code>.</p>
+<hr>
 <h2 id="modify" class="tsd-anchor-link">Modify<a href="#modify" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <p><code>drangler modify</code> develops a custom module against a deployed site. A revision is an immutable,
 content-addressed manifest of one package's files, stored in that site's Durable Object: uploading a
@@ -945,6 +1299,110 @@ a line saying <code>--verbose</code> prints the rest.</p>
 <td>Purge a site cache, by tag or by bumping the generation</td>
 </tr>
 <tr>
+<td><code>login</code></td>
+<td>Sign in to the dashboard in the browser, or store an API key</td>
+</tr>
+<tr>
+<td><code>logout</code></td>
+<td>Revoke the stored dashboard key and delete every local copy</td>
+</tr>
+<tr>
+<td><code>whoami</code></td>
+<td>The dashboard account, organization and key in use</td>
+</tr>
+<tr>
+<td><code>sites list</code></td>
+<td>The sites of the organization, through the dashboard</td>
+</tr>
+<tr>
+<td><code>sites info &lt;site&gt;</code></td>
+<td>One site, by id or name</td>
+</tr>
+<tr>
+<td><code>sites create</code></td>
+<td>Create a site; the dashboard answers with an operation</td>
+</tr>
+<tr>
+<td><code>sites upgrade &lt;site&gt;</code></td>
+<td>Update a site to the current release, through the dashboard</td>
+</tr>
+<tr>
+<td><code>sites rollback &lt;site&gt;</code></td>
+<td>Put the code of an earlier release back, through the dashboard</td>
+</tr>
+<tr>
+<td><code>sites health &lt;site&gt;</code></td>
+<td>The dashboard's health tree for a site; exit 3 unless healthy</td>
+</tr>
+<tr>
+<td><code>sites link &lt;site&gt;</code></td>
+<td>Write the dashboard site into <code>drangler.json</code>; <code>sites unlink</code> removes it</td>
+</tr>
+<tr>
+<td><code>sites push [path]</code></td>
+<td>Push a worker build or Drupal custom code to the linked site</td>
+</tr>
+<tr>
+<td><code>sites revisions</code></td>
+<td>The code history of a site; <code>sites revert &lt;id&gt;</code> puts one back</td>
+</tr>
+<tr>
+<td><code>sites rename</code>, <code>cleanup</code></td>
+<td>Rename a site found on a box; remove what a failed create left</td>
+</tr>
+<tr>
+<td><code>backups …</code></td>
+<td>List, create, verify and restore backups of a dashboard site</td>
+</tr>
+<tr>
+<td><code>restore-points …</code></td>
+<td>Saved copies and the point-in-time window</td>
+</tr>
+<tr>
+<td><code>modules …</code></td>
+<td>Search, check, install, enable and remove modules; set the default theme</td>
+</tr>
+<tr>
+<td><code>config get</code>, <code>set</code>, …</td>
+<td>Read, change and undo the runtime settings of a dashboard site</td>
+</tr>
+<tr>
+<td><code>environments …</code></td>
+<td>List, create and delete staging and dev copies</td>
+</tr>
+<tr>
+<td><code>previews …</code></td>
+<td>List, create and delete temporary previews</td>
+</tr>
+<tr>
+<td><code>remotes …</code></td>
+<td>List the repositories attached to a site and pull one</td>
+</tr>
+<tr>
+<td><code>budget …</code>, <code>usage</code></td>
+<td>The spend budget and the views of a site or the organization</td>
+</tr>
+<tr>
+<td><code>domains …</code></td>
+<td>List a site's domains; attach and release print the dashboard link</td>
+</tr>
+<tr>
+<td><code>keys list</code></td>
+<td>The API keys of the organization</td>
+</tr>
+<tr>
+<td><code>ops list &lt;site&gt;</code></td>
+<td>The operations of a site, newest first</td>
+</tr>
+<tr>
+<td><code>ops watch &lt;id&gt;</code></td>
+<td>Follow an operation until it ends</td>
+</tr>
+<tr>
+<td><code>ops retry &lt;id&gt;</code></td>
+<td>Start a failed operation again as a new one</td>
+</tr>
+<tr>
 <td><code>site upgrade &lt;target&gt;</code></td>
 <td>Deploy, wait for the replay, then run the update chain</td>
 </tr>
@@ -1084,8 +1542,10 @@ a line saying <code>--verbose</code> prints the rest.</p>
 your own <code>wrangler</code>;
 <code>dev</code> and <code>deploy</code> hand the terminal to your own <code>wrangler</code>. <code>site</code>, <code>heal --release</code>, <code>modify</code>,
 <code>reconcile --run</code> and <code>sweep --run</code> write to a live site, each needs the owner token, and each one
-that changes what visitors get needs <code>--yes</code> as well. Nothing in drangler deletes a file or a
-directory.</p>
+that changes what visitors get needs <code>--yes</code> as well. <code>sites create</code>, <code>sites upgrade</code>,
+<code>sites rollback</code>, <code>sites push</code>, <code>sites revert</code>, <code>ops retry</code> and the owner commands write through the
+dashboard with an API key and need no owner token. <code>sites link</code> and <code>sites unlink</code> write the
+project <code>drangler.json</code>. Nothing in drangler deletes a file or a directory.</p>
 <p><code>reconcile --run</code> and <code>sweep --run</code> are the two exceptions to the <code>--yes</code> rule, and both do exactly
 what the site's own alarm chain does unattended: drive one reconciliation step, take one sweep step.
 A consent flag on either would gate an operator out of accelerating work the site is already doing on
@@ -1913,7 +2373,8 @@ rather than a measurement.</p>
 <hr>
 <h2 id="out-of-scope" class="tsd-anchor-link">Out of Scope<a href="#out-of-scope" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="assets/icons.svg#icon-anchor"></use></svg></a></h2>
 <ul>
-<li><strong>It does not delete.</strong> No command removes a file, a directory, a worker or a remote object.
+<li><strong>It does not delete.</strong> No command removes a file, a directory, a worker, a site or a remote
+object. <code>logout</code> revokes the key drangler holds and removes its own stored copy.
 <code>build --force</code> re-runs the build steps and never re-clones; a workspace holding something other
 than a worker checkout is refused rather than cleared.</li>
 <li><strong>It does not hold a Cloudflare deploy credential.</strong> <code>deploy</code> runs your <code>wrangler</code>, which uses the
@@ -2016,6 +2477,16 @@ checks that read <code>drupflare/worker</code>'s source beside this one.</p>
 <li><a href="#running-day-to-day"><span>Running <wbr/>Day to <wbr/>Day</span></a></li>
 <li><a href="#connecting-cloudflare-and-sending-mail"><span>Connecting <wbr/>Cloudflare and <wbr/>Sending <wbr/>Mail</span></a></li>
 <li><a href="#adding-a-hostname"><span>Adding a <wbr/>Hostname</span></a></li></ul></li>
+<li><a href="#dashboard"><span>Dashboard</span></a></li>
+<li>
+<ul>
+<li><a href="#signing-in"><span>Signing <wbr/>In</span></a></li>
+<li><a href="#sites-and-operations"><span>Sites and <wbr/>Operations</span></a></li>
+<li><a href="#linking-a-project"><span>Linking a <wbr/>Project</span></a></li>
+<li><a href="#pushing"><span>Pushing</span></a></li>
+<li><a href="#owner-commands"><span>Owner <wbr/>Commands</span></a></li>
+<li><a href="#what-a-key-cannot-do"><span>What a <wbr/>Key <wbr/>Cannot <wbr/>Do</span></a></li>
+<li><a href="#checking-the-setup"><span>Checking the <wbr/>Setup</span></a></li></ul></li>
 <li><a href="#modify"><span>Modify</span></a></li>
 <li><a href="#build-a-project"><span>Build a <wbr/>Project</span></a></li>
 <li><a href="#healing"><span>Healing</span></a></li>
