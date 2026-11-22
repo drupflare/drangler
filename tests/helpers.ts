@@ -7,6 +7,7 @@ import type { FetchLike } from '../src/health/probe';
 import { scriptedRunner, type CommandResult } from '../src/host/exec';
 import { memoryFiles } from '../src/host/files';
 import { unavailableKeychain } from '../src/host/keychain';
+import { unavailableLoopback } from '../src/host/loopback';
 import { bufferIo, type BufferIo } from '../src/io';
 
 export interface TestContext extends Context {
@@ -24,6 +25,9 @@ export function testContext(over: Partial<Context> = {}): TestContext {
 		ask: async () => null,
 		// refuses by default, so a spec that reaches the keychain sees the headless-Linux path
 		keychain: unavailableKeychain('no keychain in the gate lane'),
+		dashboardKeychain: unavailableKeychain('no keychain in the gate lane'),
+		// a spec that signs in supplies its own listener
+		loopback: unavailableLoopback('no listener in the gate lane'),
 		env: {},
 		cwd: '/ws/worker',
 		now: () => new Date('2026-08-14T00:00:00.000Z'),
@@ -126,6 +130,8 @@ export function workerTree(over: Record<string, string> = {}): Record<string, st
 		[`${WORKSPACE}/${WORKER_SEAM_PATH}`]: WORKER_SEAM,
 		[`${WORKSPACE}/assets/robots.txt`]: 'User-agent: *\n',
 		[`${WORKSPACE}/assets/driver.json`]: '{}',
+		[`${WORKSPACE}/assets/spool-sw.js`]: '// spool',
+		[`${WORKSPACE}/assets/.spool/client.js`]: '// spool client',
 		[`${WORKSPACE}/assets/prefill.json`]: '{}',
 		[`${WORKSPACE}/assets/core/misc/drupal.js`]: 'asset',
 		[`${WORKSPACE}/assets/modules/system/system.css`]: 'asset',

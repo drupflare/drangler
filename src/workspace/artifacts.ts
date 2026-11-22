@@ -42,6 +42,17 @@ export const REQUIRED_ARTIFACTS: readonly RequiredArtifact[] = [
 	// which is why it keeps its producer where robots.txt has none
 	{ path: 'assets/driver.json', tracked: true, produces: 'bun run assets:driver' },
 	{
+		path: 'assets/spool-sw.js',
+		tracked: true,
+		produces: 'tracked in the repository; a checkout already has it'
+	},
+	{
+		path: 'assets/.spool',
+		dir: true,
+		tracked: true,
+		produces: 'bun scripts/pack-spool.ts; tracked in the repository, a checkout already has it'
+	},
+	{
 		path: 'assets/prefill.json',
 		produces: 'bun scripts/lift-prefill.ts (needs a running worker)'
 	},
