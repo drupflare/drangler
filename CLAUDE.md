@@ -572,10 +572,14 @@ show. Fixed in the worker (`forwardedHeaders()`), not here; the lesson for this 
 The blanket "nothing here deploys" is gone: `deploy` deploys, because a one-line path to a live
 Drupal on the user's own account is the product. What replaces it is narrower and stricter.
 
-**Two groups write and the description names both.** `build`, `migrate install` and `update` write to
-a local workspace; `dev` and `deploy` hand the terminal to wrangler. Then `site`, `heal --release` and
-`modify` write to a LIVE site: each needs the owner token, and each one that changes what visitors get
-needs `--yes` as well. Everything else is unchanged:
+**Three groups write and the description names all three.** `build`, `migrate install` and `update`
+write to a local workspace; `dev` and `deploy` hand the terminal to wrangler. Then `site`,
+`heal --release` and `modify` write to a LIVE site: each needs the owner token, and each one that
+changes what visitors get needs `--yes` as well. The third group is the dashboard commands (`login`,
+`sites`, `ops`, `backups`, `modules`, `config`, `environments`, `remotes`, `budget`, `keys`, `rename`,
+`cleanup`): they write to a site the dashboard manages, with a dashboard key or the key a browser
+login minted, and the dashboard decides what that key may do. They hold no owner token. A write needs
+`--yes`, and `sites push` also prints its route first. Everything else is unchanged:
 
 - **`heal` can fix exactly one thing**, and it is clearing a quarantine through `/health?clear=1`. A
   rollback stays on the site: `shouldRollback()` refuses far more often than it agrees and names its
@@ -598,9 +602,11 @@ something other than a `@drupflare/worker` checkout is refused rather than clear
 is `merge --ff-only` after a `status --porcelain` check rather than `reset --hard`. The honest answer
 to "I want a fresh tree" is a different `--workspace`.
 
-**Deploying goes through the user's wrangler, never through drangler's HTTP client.** The credential
-is wrangler's own and is never read here. A REST deploy would need a token with write scope, which is
-a strictly worse thing to ask for than the login they already have.
+**Deploying to Cloudflare goes through the user's wrangler, never through drangler's HTTP client.**
+The credential is wrangler's own and is never read here. A REST deploy would need a token with write
+scope, which is a strictly worse thing to ask for than the login they already have. The dashboard
+client is the one HTTP client here, and it never carries a Cloudflare credential: it sends only a
+dashboard key, and an optional Access service token for a dashboard that sits behind Access.
 
 **Backups are taken before the first write, not before each one.** `src/workspace/copy.ts` snapshots
 every destination it would overwrite, verifies each snapshot by digest, and only then writes

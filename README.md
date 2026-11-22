@@ -352,6 +352,219 @@ drangler domain add alias.localhost:8787 --local --site-name example.org
 
 ---
 
+## Dashboard
+
+These commands work against the Drupflare dashboard with an API key, the way `wrangler` works
+against Cloudflare from a project directory. They need no owner token and no checkout.
+`drangler site` is the other path: it talks to one site directly with that site's owner token.
+
+### Signing In
+
+```sh
+drangler login
+```
+
+The browser opens. You pick the organization, the permissions and how long the key lasts (30 days
+unless you choose another), and approve from your signed-in session. drangler then holds an API key named
+for your machine, limited to that organization and those permissions. It appears on the API Keys
+page as a connected app. Nothing is stored if you cancel or the sign-in takes longer than 5 minutes.
+
+The flow is OAuth with PKCE. drangler listens on `127.0.0.1` on a random port for the one redirect
+and closes the listener when it arrives.
+
+| Flag                  | Meaning                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------- |
+| `--no-browser`        | print the sign-in address on stderr instead of opening it                                               |
+| `--scope <scopes...>` | the permissions to ask for, separated by spaces or commas                                               |
+| `--org <id>`          | the organization to ask for; you choose in the browser                                                  |
+| `--api-key <key>`     | store this key instead of signing in; `DRUPFLARE_API_KEY` does the same                                 |
+| `--dashboard-url`     | another dashboard; also `DRUPFLARE_DASHBOARD_URL`, `https` only, except for `127.0.0.1` and `localhost` |
+
+With no `--scope`, `login` asks to read, create, update and roll back sites, and to read and retry
+operations. Untick any of them in the browser. A key pasted with `--api-key` is checked with
+`GET /api/v1/me` before it is stored.
+
+A command finds the key in this order: `--dashboard-key`, `DRUPFLARE_API_KEY`, the system keychain
+under the service `drupflare-dashboard` with the dashboard origin as the account, then the global
+config under `dashboards["<origin>"]` at mode `0600`. The key never goes in `drangler.json`. The
+organization, scopes and expiry are stored beside it.
+
+```sh
+drangler whoami # account, organization, key name, scopes and expiry; the key shows as dfk_ab12...
+drangler logout # revoke the key, then delete every local copy
+```
+
+`logout` deletes the local copies even when the dashboard cannot be reached, and says so. An expired
+key stops the command with a request to sign in again.
+
+A dashboard that sits behind Cloudflare Access (a staging copy, for example) turns a plain request
+away before the dashboard sees it. Set `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET` to an
+Access service token and drangler sends both headers on every call to that dashboard, and to no other
+host. If only one of the two is set, it sends neither.
+
+### Sites and Operations
+
+| Command                           | Dashboard route                                         | Needs   |
+| --------------------------------- | ------------------------------------------------------- | ------- |
+| `sites list`                      | `GET /api/v1/orgs/{org}/sites`                          |         |
+| `sites info <site>`               | `GET /api/v1/sites/{id}`                                |         |
+| `sites create --name <name>`      | `POST /api/v1/orgs/{org}/sites`                         |         |
+| `sites upgrade <site>`            | `POST /api/v1/orgs/{org}/sites/{id}/upgrade`            | `--yes` |
+| `sites rollback <site> --release` | `GET .../rollback-check`, then `POST .../rollback`      | `--yes` |
+| `sites health <site>`             | `GET /api/v1/orgs/{org}/sites/{id}/health`              |         |
+| `ops list <site>`                 | `GET /api/v1/sites/{id}/operations`                     |         |
+| `ops watch <id>`                  | `GET /api/v1/orgs/{org}/operations/{id}`, until it ends |         |
+| `ops retry <id>`                  | `POST /api/v1/orgs/{org}/operations/{id}/retry`         |         |
+
+A site argument is an id or a name. A key belongs to one organization, so `--org` is rarely needed;
+a key that reaches several asks for it. The dashboard lists operations per site, so `ops list` takes
+one.
+
+Creating, updating and rolling back a site start an operation. The command prints its id and
+`drangler ops watch <id>`. Add `--wait` to follow it to the end, `--wait-timeout <ms>` to bound that
+(default 600000) and `--interval <ms>` to set the first pause between reads. The pause grows by half
+each round up to 10 seconds. The global `--timeout` stays the per-request limit.
+
+```sh
+drangler sites create --name "Campus News" --template news --wait
+drangler sites upgrade campus-news --yes --wait
+drangler sites rollback campus-news --release 2026.10.3 --yes
+drangler sites health campus-news --json
+```
+
+`--dry-run` prints the request and sends nothing, so a site name stays a `{site}` placeholder in the
+path. Every call that starts an operation carries an `Idempotency-Key`, one per command and the same
+on every retry. A `429` is retried after its `Retry-After`, up to three times. A read that hits a
+network error is retried twice. A write is never retried after a network error, since it may have
+run; read the state with `ops list` first.
+
+`--json` prints one object. A failure under `--json` prints the error object with the operation or
+health tree inside it as `report`.
+
+| Exit | Meaning                                                                                                                                 |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | done                                                                                                                                    |
+| `1`  | the operation failed or was rolled back, the key was refused or expired, or the dashboard did not answer                                |
+| `2`  | bad input, no key, or an unknown site                                                                                                   |
+| `3`  | the operation is still running after `--wait-timeout`, the site is not healthy, a rollback was refused, or the action needs the browser |
+
+### Linking a Project
+
+```sh
+drangler sites link campus-news
+```
+
+This looks the site up and writes its id and organization to the project `drangler.json`, plus the
+dashboard address when it is not the default. A key is never written there. From then on every
+`sites`, `ops` and owner command takes that site when you name none, and `--org` and `--dashboard-url`
+fall back to the link. A site named on the command line wins over the link.
+
+`drangler sites unlink` removes the block and keeps the rest of the file. The owner commands below
+take `--in <site>` for a site other than the linked one; `sites` and `ops` commands take it as the
+last argument.
+
+### Pushing
+
+```sh
+drangler sites push --dry-run
+drangler sites push --yes --wait
+```
+
+`push` looks at the folder (the current one, or the path you give) and picks a route from what is
+on disk. It prints that route before it sends anything.
+
+| Project                                                                   | Route                                                       | Site kind |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------- | --------- |
+| A `wrangler.jsonc` or `wrangler.json` whose `main` is a built `.js` file  | `POST /orgs/{org}/custom-bundles`, then `POST .../bundle`   | `custom`  |
+| `modules/custom`, `themes/custom` or `profiles/custom`, also under `web/` | `POST .../modify`, one request per module, theme or profile | `drupal`  |
+
+If a folder fits both, `--kind worker` or `--kind drupal` settles it.
+
+A worker push sends the config, `main`, the folder `main` sits in, and the folder `assets.directory`
+names, as one `.tar.gz`. If `main` is at the top level, only that file goes, never the project root.
+`node_modules`, `.git`, `.wrangler`, `.env*` and `.dev.vars*` are never included. The archive can be
+16 MiB, 40 MiB unpacked and 20,000 files; drangler refuses a larger build before uploading it. The
+dashboard answers with findings. A blocking finding stops the push and is printed. The earlier
+bundle stays in the code history.
+
+A Drupal push sends each module, theme or profile whole. A file of it that your folder lacks is
+removed from the site, and a module that is not in your folder is left alone. A module cannot be
+split across requests, so one with more than 500 files or more than 1 MiB of JSON is refused, and a
+file that is not UTF-8 text is refused with its name. `--only <name...>` pushes some of them and
+`--note` sets the note kept in the code history. With more than one module, each request waits for
+the one before it, and the push stops at the first that fails.
+
+`--dry-run` lists every file with its size and every request, and sends nothing, not even a read.
+A real push needs `--yes`, reads the code history to say what the site runs now, and checks that the
+site kind matches the project.
+
+```sh
+drangler sites revisions      # the code history, newest first
+drangler sites revert rev_... # put an edit or a release back; needs --yes
+```
+
+### Owner Commands
+
+These act on one site, `--in <site>` or the linked one. A write needs `--yes`, starts an operation
+(add `--wait`), carries an `Idempotency-Key` and takes `--dry-run`. Every command takes `--json`.
+
+| Command                                                          | What it does                                                        |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `backups list`, `create`, `verify <id>`, `restore <id> --target` | Back up, test a backup in a scratch copy, or replace a database     |
+| `restore-points list`                                            | Saved copies and the point-in-time window                           |
+| `modules search`, `check`, `install`, `enable`, `remove`         | Find a module, ask the site if it fits, and change what it runs     |
+| `modules theme-default <name> --target default\|admin`           | Choose the default or admin theme                                   |
+| `config get`, `set KEY=VALUE`, `history`, `revert <change>`      | Read runtime settings, change them, and undo a change               |
+| `environments list`, `create --kind`, `delete <id>`              | Staging and dev copies                                              |
+| `previews list`, `create`, `delete <id>`                         | Temporary copies; `--ttl-hours` sets when one is deleted (1 to 336) |
+| `remotes list`, `pull <id>`                                      | Repositories attached to the site                                   |
+| `budget get`, `set --percent --enforcement`                      | The spend budget; `--org-wide` for the organization                 |
+| `usage [--month YYYY-MM]`                                        | Views per day; `--org-wide` for the organization                    |
+| `domains list`                                                   | The domains that serve the site                                     |
+| `keys list`                                                      | The keys of the organization; secrets are never shown               |
+| `sites rename <name>`, `sites cleanup`                           | Rename a site found on a box; clean up a failed create              |
+
+`config set` reads the site's settings first and sends their etag, so a change made elsewhere since
+is noticed. It changes only settings in the runtime group, and each one must be editable; a setting
+in another group is refused with the dashboard link. Numbers are sent as numbers where the setting
+takes one.
+
+### What a Key Cannot Do
+
+A key never deletes a site, changes domains, adopts or imports a site, reveals an owner token,
+creates or revokes keys from the keys screen, or does anything that asks for a fresh sign-in.
+drangler does not retry these. It prints one line with the reason and the dashboard page that does
+the job, and exits `3`:
+
+```text
+drangler: attaching a domain needs a fresh sign-in, which a key cannot give; do it in the dashboard: https://app.drupflare.com/sites/site_.../domain
+```
+
+| To do this                             | Do it here                     | Why                                |
+| -------------------------------------- | ------------------------------ | ---------------------------------- |
+| Download a backup                      | the site's Restore Points page | needs a signed-in session          |
+| Restore to a moment in time            | the site's Restore Points page | needs a fresh sign-in              |
+| Attach or release a domain             | the site's Domain page         | needs a fresh sign-in              |
+| Raise a budget                         | the Budget page                | needs a fresh sign-in              |
+| Change a setting outside runtime       | the site's Config page         | outside what a key may change      |
+| Delete a site, adopt, import, cut over | the site page                  | needs a fresh sign-in              |
+| Reveal an owner token                  | the site page                  | needs a fresh sign-in              |
+| Create or revoke a key                 | the API Keys page              | needs a fresh sign-in or a session |
+
+`backups export`, `restore-points restore`, `domains attach` and `domains release` exist so the
+command you would type prints that line without sending a request. A refusal the dashboard does not
+mark is recognized by its route, and reads as a missing permission or scope on any other. `drangler
+whoami` shows the scopes the key holds.
+
+### Checking the Setup
+
+`drangler doctor` also reports the dashboard: whether you are signed in, where the key came from,
+the organization, when the key expires, whether the dashboard answers and whether it accepts this
+version. Not being signed in is reported and does not change the exit code. An expired or refused
+key, an unreachable dashboard or a version the dashboard rejects exits `3`.
+
+---
+
 ## Modify
 
 `drangler modify` develops a custom module against a deployed site. A revision is an immutable,
@@ -888,6 +1101,32 @@ a line saying `--verbose` prints the rest.
 | `recover-token <target>`   | Replace a lost owner token by proving write access to the account            |
 | `site updb <target>`       | Read the Drupal update chain, and drive one beat of it                       |
 | `site invalidate`          | Purge a site cache, by tag or by bumping the generation                      |
+| `login`                    | Sign in to the dashboard in the browser, or store an API key                 |
+| `logout`                   | Revoke the stored dashboard key and delete every local copy                  |
+| `whoami`                   | The dashboard account, organization and key in use                           |
+| `sites list`               | The sites of the organization, through the dashboard                         |
+| `sites info <site>`        | One site, by id or name                                                      |
+| `sites create`             | Create a site; the dashboard answers with an operation                       |
+| `sites upgrade <site>`     | Update a site to the current release, through the dashboard                  |
+| `sites rollback <site>`    | Put the code of an earlier release back, through the dashboard               |
+| `sites health <site>`      | The dashboard's health tree for a site; exit 3 unless healthy                |
+| `sites link <site>`        | Write the dashboard site into `drangler.json`; `sites unlink` removes it     |
+| `sites push [path]`        | Push a worker build or Drupal custom code to the linked site                 |
+| `sites revisions`          | The code history of a site; `sites revert <id>` puts one back                |
+| `sites rename`, `cleanup`  | Rename a site found on a box; remove what a failed create left               |
+| `backups …`                | List, create, verify and restore backups of a dashboard site                 |
+| `restore-points …`         | Saved copies and the point-in-time window                                    |
+| `modules …`                | Search, check, install, enable and remove modules; set the default theme     |
+| `config get`, `set`, …     | Read, change and undo the runtime settings of a dashboard site               |
+| `environments …`           | List, create and delete staging and dev copies                               |
+| `previews …`               | List, create and delete temporary previews                                   |
+| `remotes …`                | List the repositories attached to a site and pull one                        |
+| `budget …`, `usage`        | The spend budget and the views of a site or the organization                 |
+| `domains …`                | List a site's domains; attach and release print the dashboard link           |
+| `keys list`                | The API keys of the organization                                             |
+| `ops list <site>`          | The operations of a site, newest first                                       |
+| `ops watch <id>`           | Follow an operation until it ends                                            |
+| `ops retry <id>`           | Start a failed operation again as a new one                                  |
 | `site upgrade <target>`    | Deploy, wait for the replay, then run the update chain                       |
 | `modify …`                 | Develop a module against a site, one revision at a time                      |
 | `domain add <host>`        | Map a hostname to the site and add its Custom Domain route                   |
@@ -929,8 +1168,10 @@ Every command takes `--json` and prints the same object its text render is built
 your own `wrangler`;
 `dev` and `deploy` hand the terminal to your own `wrangler`. `site`, `heal --release`, `modify`,
 `reconcile --run` and `sweep --run` write to a live site, each needs the owner token, and each one
-that changes what visitors get needs `--yes` as well. Nothing in drangler deletes a file or a
-directory.
+that changes what visitors get needs `--yes` as well. `sites create`, `sites upgrade`,
+`sites rollback`, `sites push`, `sites revert`, `ops retry` and the owner commands write through the
+dashboard with an API key and need no owner token. `sites link` and `sites unlink` write the
+project `drangler.json`. Nothing in drangler deletes a file or a directory.
 
 `reconcile --run` and `sweep --run` are the two exceptions to the `--yes` rule, and both do exactly
 what the site's own alarm chain does unattended: drive one reconciliation step, take one sweep step.
@@ -1502,7 +1743,8 @@ rather than a measurement.
 
 ## Out of Scope
 
-- **It does not delete.** No command removes a file, a directory, a worker or a remote object.
+- **It does not delete.** No command removes a file, a directory, a worker, a site or a remote
+  object. `logout` revokes the key drangler holds and removes its own stored copy.
   `build --force` re-runs the build steps and never re-clones; a workspace holding something other
   than a worker checkout is refused rather than cleared.
 - **It does not hold a Cloudflare deploy credential.** `deploy` runs your `wrangler`, which uses the
