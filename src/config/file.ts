@@ -15,6 +15,14 @@ export interface SiteCredentials {
 	ownerToken?: string;
 }
 
+/** the dashboard site a project is linked to; ids and an origin, nothing secret */
+export interface DashboardLink {
+	site?: string;
+	organization?: string;
+	/** only when the project talks to a dashboard other than the default one */
+	url?: string;
+}
+
 /**
  * What either config file may carry.
  *
@@ -27,6 +35,8 @@ export interface DranglerConfig {
 	module?: { root?: string; package?: string };
 	workspace?: string;
 	account?: string;
+	/** the dashboard site this project pushes to, written by `drangler sites link`; never a key */
+	dashboard?: DashboardLink;
 	profiles?: Record<string, Omit<DranglerConfig, 'profiles'>>;
 	sites?: Record<string, SiteCredentials>;
 }
@@ -342,6 +352,63 @@ export function readModule(config: ResolvedConfig): {
 		return { root: block.root ?? null, package: block.package ?? null, from: source.path };
 	}
 	return { root: null, package: null, from: null };
+}
+
+/** the dashboard link the nearest config file declares, with the file that declared it */
+export function readDashboardLink(
+	config: ResolvedConfig
+): { link: DashboardLink; from: string } | null {
+	for (const source of config.sources) {
+		const block = source.config.dashboard;
+		if (block === undefined || block === null || typeof block !== 'object') continue;
+		const text = (v: unknown) =>
+			typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
+		const link: DashboardLink = {
+			...(text(block.site) === undefined ? {} : { site: text(block.site) as string }),
+			...(text(block.organization) === undefined
+				? {}
+				: { organization: text(block.organization) as string }),
+			...(text(block.url) === undefined ? {} : { url: text(block.url) as string })
+		};
+		return { link, from: source.path };
+	}
+	return null;
+}
+
+/**
+ * Writes the link into the project `drangler.json`, keeping every other key, or removes it.
+ *
+ * The file is found the way `findProjectConfig` finds it and created in `cwd` when there is none.
+ * Goes through `writeText`, never `writeSecret`: this file is committed, and the link holds ids.
+ * An unparseable file is an error, so a link never overwrites settings it could not read.
+ */
+export function writeDashboardLink(
+	host: ConfigHost,
+	link: DashboardLink | null
+): { path: string; text: string } {
+	const path =
+		findProjectConfig(host.files, host.cwd) ??
+		`${resolve(host.cwd).replace(/\/+$/, '')}/${PROJECT_CONFIG_NAME}`;
+	let existing: DranglerConfig = {};
+	if (host.files.exists(path)) {
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(host.files.readText(path));
+		} catch (e) {
+			throw new UsageError(
+				`${path} is not valid JSON and will not be overwritten: ${e instanceof Error ? e.message : String(e)}`
+			);
+		}
+		if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+			throw new UsageError(`${path} must hold a JSON object`);
+		}
+		existing = parsed as DranglerConfig;
+	}
+	const { dashboard: _old, ...rest } = existing;
+	const next: DranglerConfig = link === null ? rest : { ...rest, dashboard: link };
+	const text = `${JSON.stringify(next, null, '\t')}\n`;
+	host.files.writeText(path, text);
+	return { path, text };
 }
 
 /**

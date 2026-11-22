@@ -2,7 +2,8 @@ import { createInterface } from 'node:readline/promises';
 import type { FetchLike } from './health/probe';
 import { nodeRunner, type CommandRunner } from './host/exec';
 import { nodeFiles, type FileHost } from './host/files';
-import { nodeKeychain, type Keychain } from './host/keychain';
+import { DASHBOARD_KEYCHAIN_SERVICE, nodeKeychain, type Keychain } from './host/keychain';
+import { nodeLoopback, type LoopbackHost } from './host/loopback';
 import { consoleIo, type Io } from './io';
 
 /**
@@ -28,6 +29,9 @@ export interface Context {
 	fetch: FetchLike;
 	ask: Ask;
 	keychain: Keychain;
+	/** where the dashboard key is kept, under its own service name */
+	dashboardKeychain: Keychain;
+	loopback: LoopbackHost;
 	env: NodeJS.ProcessEnv;
 	cwd: string;
 	now: () => Date;
@@ -65,6 +69,8 @@ export function defaultContext(overrides: Partial<Context> = {}): Context {
 		fetch: globalThis.fetch,
 		ask: nodeAsk(),
 		keychain: nodeKeychain(),
+		dashboardKeychain: nodeKeychain(undefined, DASHBOARD_KEYCHAIN_SERVICE),
+		loopback: nodeLoopback(),
 		env: process.env,
 		cwd: process.cwd(),
 		now: () => new Date(),

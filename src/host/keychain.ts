@@ -1,5 +1,8 @@
-/** the service every drangler keychain entry lives under; the account is the site origin */
+/** the service every owner token lives under; the account is the site origin */
 export const KEYCHAIN_SERVICE = 'drupflare-owner-token';
+
+/** the service the dashboard key lives under; the account is the dashboard origin */
+export const DASHBOARD_KEYCHAIN_SERVICE = 'drupflare-dashboard';
 
 /**
  * The OS credential store, as far as drangler uses it.
@@ -11,6 +14,8 @@ export const KEYCHAIN_SERVICE = 'drupflare-owner-token';
 export interface Keychain {
 	get(account: string): Promise<string | undefined>;
 	set(account: string, secret: string): Promise<void>;
+	/** removes the entry; absence is not an error */
+	delete(account: string): Promise<void>;
 }
 
 /** the backend could not be reached; the message is the reason, ready for a one-line notice */
@@ -29,6 +34,7 @@ export interface KeyringModule {
 	) => {
 		getPassword(): Promise<string | undefined | null>;
 		setPassword(password: string): Promise<void>;
+		deletePassword(): Promise<boolean>;
 	};
 }
 
@@ -46,12 +52,13 @@ function reasonOf(e: unknown): string {
  * failing at startup.
  */
 export function nodeKeychain(
-	load: () => Promise<KeyringModule> = () => import('@napi-rs/keyring')
+	load: () => Promise<KeyringModule> = () => import('@napi-rs/keyring'),
+	service: string = KEYCHAIN_SERVICE
 ): Keychain {
 	const entry = async (account: string) => {
 		try {
 			const { AsyncEntry } = await load();
-			return new AsyncEntry(KEYCHAIN_SERVICE, account);
+			return new AsyncEntry(service, account);
 		} catch (e) {
 			throw new KeychainUnavailable(reasonOf(e));
 		}
@@ -69,6 +76,14 @@ export function nodeKeychain(
 			const e = await entry(account);
 			try {
 				await e.setPassword(secret);
+			} catch (err) {
+				throw new KeychainUnavailable(reasonOf(err));
+			}
+		},
+		async delete(account) {
+			const e = await entry(account);
+			try {
+				await e.deletePassword();
 			} catch (err) {
 				throw new KeychainUnavailable(reasonOf(err));
 			}
@@ -90,6 +105,9 @@ export function memoryKeychain(seed: Record<string, string> = {}): MemoryKeychai
 		},
 		async set(account, secret) {
 			entries.set(account, secret);
+		},
+		async delete(account) {
+			entries.delete(account);
 		}
 	};
 }
@@ -101,6 +119,9 @@ export function unavailableKeychain(reason: string): Keychain {
 			throw new KeychainUnavailable(reason);
 		},
 		async set() {
+			throw new KeychainUnavailable(reason);
+		},
+		async delete() {
 			throw new KeychainUnavailable(reason);
 		}
 	};

@@ -25,11 +25,15 @@ function fakeKeyring(behaviour: {
 	password?: string | null | undefined;
 	get?: Error;
 	set?: Error;
-}): KeyringModule & { made: [string, string][]; written: string[] } {
+}): KeyringModule & { made: [string, string][]; written: string[]; deleted: string[] } {
 	const made: [string, string][] = [];
 	const written: string[] = [];
+	const deleted: string[] = [];
 	class AsyncEntry {
-		constructor(service: string, username: string) {
+		constructor(
+			service: string,
+			readonly username: string
+		) {
 			made.push([service, username]);
 		}
 		async getPassword() {
@@ -40,8 +44,13 @@ function fakeKeyring(behaviour: {
 			if (behaviour.set) throw behaviour.set;
 			written.push(password);
 		}
+		async deletePassword() {
+			if (behaviour.set) throw behaviour.set;
+			deleted.push(this.username);
+			return true;
+		}
 	}
-	return { AsyncEntry, made, written };
+	return { AsyncEntry, made, written, deleted };
 }
 
 /** counts reads, so a spec can prove the keychain was never touched */
@@ -53,7 +62,8 @@ function counting(inner: Keychain): Keychain & { gets: string[] } {
 			gets.push(account);
 			return inner.get(account);
 		},
-		set: (account, secret) => inner.set(account, secret)
+		set: (account, secret) => inner.set(account, secret),
+		delete: (account) => inner.delete(account)
 	};
 }
 
@@ -88,6 +98,15 @@ describe('the keychain wrapper', () => {
 		);
 	});
 
+	it('deletes the entry, under the service it was built with', async () => {
+		const mod = fakeKeyring({});
+		await nodeKeychain(async () => mod, 'drupflare-dashboard').delete(ORIGIN);
+		expect(mod.deleted).toEqual([ORIGIN]);
+		expect(mod.made).toEqual([['drupflare-dashboard', ORIGIN]]);
+		const refusing = nodeKeychain(async () => fakeKeyring({ set: new Error('locked') }));
+		await expect(refusing.delete(ORIGIN)).rejects.toBeInstanceOf(KeychainUnavailable);
+	});
+
 	it('reports a store that refuses a read or a write as unavailable', async () => {
 		const read = nodeKeychain(async () =>
 			fakeKeyring({ get: new Error('The name org.freedesktop.secrets was not provided') })
@@ -109,6 +128,9 @@ describe('the keychain wrapper', () => {
 		expect(await memory.get('https://c.example')).toBeUndefined();
 		await expect(unavailableKeychain('nope').get(ORIGIN)).rejects.toThrow('nope');
 		await expect(unavailableKeychain('nope').set(ORIGIN, 't')).rejects.toThrow('nope');
+		await memory.delete(ORIGIN);
+		expect(await memory.get(ORIGIN)).toBeUndefined();
+		await expect(unavailableKeychain('nope').delete(ORIGIN)).rejects.toThrow('nope');
 	});
 });
 
@@ -149,7 +171,8 @@ describe('storing an owner token', () => {
 				get: async () => {
 					throw new TypeError('bug');
 				},
-				set: async () => {}
+				set: async () => {},
+				delete: async () => {}
 			}
 		});
 		await expect(storeOwnerToken(ctx, ORIGIN, 'one')).rejects.toThrow('bug');
