@@ -1094,7 +1094,7 @@ describe('resolving the project', () => {
 				ctx,
 				ownerTarget(globalsFor(ctx)),
 				pkg,
-				{ files: [], skipped: [], totalBytes: 0 },
+				{ files: [], skipped: [], refused: [], totalBytes: 0 },
 				{
 					label: 'empty',
 					origin: DIR

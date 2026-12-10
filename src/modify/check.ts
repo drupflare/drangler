@@ -2,6 +2,7 @@ import type { Context } from '../context';
 import { ownerCall, type OwnerTarget } from '../owner';
 import {
 	composerNameOf,
+	fileHash,
 	MAX_BODY_BYTES,
 	RECORD_CAP,
 	type DetectedPackage,
@@ -81,8 +82,9 @@ export async function checkPackage(
 ): Promise<CheckReport> {
 	const blobs: BlobEntry[] = await Promise.all(
 		selection.files.map(async (file) => ({
-			hash: await hashSource(file.source),
-			source: file.source
+			hash: await fileHash(file),
+			source: file.source,
+			...(file.encoding === undefined ? {} : { encoding: file.encoding })
 		}))
 	);
 	const report: CheckReport = {
@@ -126,12 +128,6 @@ export async function checkPackage(
 	}
 	report.ok = report.findings.length === 0;
 	return report;
-}
-
-/** sha256 of the UTF-8 bytes, which is what the site re-computes before it stores a blob */
-export async function hashSource(source: string): Promise<string> {
-	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
-	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 async function lintFiles(

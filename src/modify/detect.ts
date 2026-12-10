@@ -27,6 +27,8 @@ export const KEEP = [
 	/\.twig$/,
 	/\.js$/,
 	/\.css$/,
+	/\.svg$/,
+	/\.info$/,
 	/\.json$/
 ];
 
@@ -46,6 +48,17 @@ export const RECORD_CAP = 2_199_995;
 /** the largest request body the edge forwards; `MAX_BODY_BYTES` defaults to 2 MiB */
 export const MAX_BODY_BYTES = 2_097_152;
 
+/**
+ * What a library root keeps beyond `KEEP`: the web types the front worker serves from `/libraries`
+ * and `/profiles`, plus the text types a library ships beside them. `LIBRARY_KEEP` in the worker's
+ * `ops/composer/library-root.ts` must be this exact literal.
+ */
+export const LIBRARY_KEEP =
+	/\.(png|jpe?g|gif|webp|avif|ico|svg|woff2?|ttf|otf|eot|map|html?|txt|xml)$/i;
+
+/** the mount paths that are library roots, `libraries/` and `profiles|sites/<name>/libraries/` */
+export const LIBRARY_ROOT = /^(libraries|profiles\/[^/]+\/libraries|sites\/[^/]+\/libraries)\//;
+
 const INFO = /(?:^|\/)([a-z0-9_]+)\.info\.yml$/;
 
 const PATCH = /\.(patch|diff)$/i;
@@ -58,15 +71,16 @@ const DEST: Record<ExtensionType, string> = {
 	profile: 'profiles/custom'
 };
 
-export type ProjectShape = 'module-project' | 'drupal-tree' | 'bare-module' | 'patch-listing';
+export type ProjectShape =
+	'module-project' | 'drupal-tree' | 'bare-module' | 'patch-listing' | 'library-tree';
 
 export interface DetectedPackage {
 	/** the machine name, taken from the info file rather than from the directory */
 	name: string;
-	type: ExtensionType;
+	type: ExtensionType | 'library';
 	/** the directory on this disk that holds it */
 	dir: string;
-	/** the info file the name and the type came from */
+	/** the info file the name and the type came from; empty for a library, which has none */
 	info: string;
 	/** where it lands in the Drupal tree */
 	mount: string;
@@ -185,6 +199,32 @@ function outermost(found: DetectedPackage[]): DetectedPackage[] {
 	return kept;
 }
 
+/**
+ * The package a library directory delivers, or undefined when `root` is not one.
+ *
+ * A library is a directory directly under a `libraries` directory, which is where the D7 libraries
+ * module looks (`libraries/`, `profiles/<p>/libraries/`, `sites/<s>/libraries/`, relative to the
+ * Drupal root). The mount keeps that path. The name is `lib_<owner>_<library>`: the site keeps only
+ * the last segment of a package name, and a bare library name could collide with a module.
+ */
+function libraryPackage(root: string): DetectedPackage | undefined {
+	const parts = root.split('/');
+	const lib = parts.at(-1) ?? '';
+	if (lib === '' || parts.at(-2) !== 'libraries') return undefined;
+	const grand = parts.at(-4) ?? '';
+	const owner = parts.at(-3) ?? '';
+	const named = (grand === 'profiles' || grand === 'sites') && owner !== '';
+	const base = named ? `${grand}/${owner}/libraries` : 'libraries';
+	return {
+		name: named ? `lib_${owner}_${lib}` : `lib_${lib}`,
+		type: 'library',
+		dir: root,
+		info: '',
+		mount: `${base}/${lib}`,
+		dependencies: []
+	};
+}
+
 const DRUPAL_MARKERS = [
 	'core/lib/Drupal.php',
 	'web/core/lib/Drupal.php',
@@ -227,6 +267,16 @@ export function detectProject(files: FileHost, dir: string): DetectedProject {
 
 	const infos = paths.filter((path) => INFO.test(path));
 	if (infos.length === 0) {
+		const library = libraryPackage(root);
+		if (library !== undefined) {
+			return {
+				shape: 'library-tree',
+				dir: root,
+				from: root,
+				packages: [library],
+				repository
+			};
+		}
 		if (paths.some((path) => PATCH.test(path))) {
 			throw new UsageError(
 				`${root} holds patch files and no *.info.yml, and a patch listing is not a module tree. ` +
@@ -288,13 +338,39 @@ export interface PackageFile {
 	path: string;
 	/** where it is on this disk */
 	local: string;
+	/** the UTF-8 text, or the base64 of the bytes when `encoding` says so */
 	source: string;
 	bytes: number;
+	encoding?: 'base64';
+}
+
+/** the sha256 hex a file is stored under: over its bytes, which for a text file are its UTF-8 */
+export async function fileHash(file: Pick<PackageFile, 'source' | 'encoding'>): Promise<string> {
+	const bytes =
+		file.encoding === 'base64'
+			? Buffer.from(file.source, 'base64')
+			: new TextEncoder().encode(file.source);
+	const digest = await crypto.subtle.digest('SHA-256', bytes);
+	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** a library file as text when UTF-8 carries every byte, else as the base64 of its bytes */
+function encodeAsset(bytes: Uint8Array): Pick<PackageFile, 'source' | 'encoding'> {
+	let text: string | undefined;
+	try {
+		text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+	} catch {
+		text = undefined;
+	}
+	if (text !== undefined && !text.includes('\0')) return { source: text };
+	return { source: Buffer.from(bytes).toString('base64'), encoding: 'base64' };
 }
 
 export interface PackageSelection {
 	files: PackageFile[];
 	skipped: { path: string; why: string }[];
+	/** the subset of `skipped` refused for size, so a caller can name what a row is missing */
+	refused: { path: string; why: string }[];
 	totalBytes: number;
 }
 
@@ -306,6 +382,7 @@ export function selectPackageFiles(
 ): PackageSelection {
 	const selected: PackageFile[] = [];
 	const skipped: { path: string; why: string }[] = [];
+	const refused: { path: string; why: string }[] = [];
 	let totalBytes = 0;
 
 	for (const rel of walkFiles(files, pkg.dir).sort()) {
@@ -313,18 +390,36 @@ export function selectPackageFiles(
 			skipped.push({ path: rel, why: 'not part of a mountable tree' });
 			continue;
 		}
-		if (!keep.some((re) => re.test(rel))) {
+		const mounted = `${pkg.mount}/${rel}`;
+		const asset = LIBRARY_ROOT.test(mounted) && LIBRARY_KEEP.test(rel);
+		if (!asset && !keep.some((re) => re.test(rel))) {
 			skipped.push({ path: rel, why: 'extension is not executable or readable here' });
 			continue;
 		}
 		const local = `${pkg.dir}/${rel}`;
 		const bytes = files.size(local);
-		if (bytes > RECORD_CAP) {
-			skipped.push({ path: rel, why: `${bytes} bytes exceeds the record cap` });
+		if (asset) {
+			const stored = encodeAsset(files.readBytes(local));
+			// the request body binds before the record cap, and a blob cannot be split
+			const wire = stored.encoding === undefined ? bytes : stored.source.length;
+			if (wire > MAX_BODY_BYTES) {
+				const why = `${wire} bytes once sent exceeds the ${MAX_BODY_BYTES} byte request body limit`;
+				skipped.push({ path: rel, why });
+				refused.push({ path: rel, why });
+				continue;
+			}
+			selected.push({ path: mounted, local, bytes, ...stored });
+			totalBytes += bytes;
 			continue;
 		}
-		selected.push({ path: `${pkg.mount}/${rel}`, local, source: files.readText(local), bytes });
+		if (bytes > RECORD_CAP) {
+			const why = `${bytes} bytes exceeds the record cap`;
+			skipped.push({ path: rel, why });
+			refused.push({ path: rel, why });
+			continue;
+		}
+		selected.push({ path: mounted, local, source: files.readText(local), bytes });
 		totalBytes += bytes;
 	}
-	return { files: selected, skipped, totalBytes };
+	return { files: selected, skipped, refused, totalBytes };
 }

@@ -652,7 +652,9 @@ export async function runModifyUpload(ctx: Context, opts: ModifyUploadOptions): 
 		origin: project.dir,
 		...(opts.globals.dryRun ? { dryRun: true } : {})
 	});
-	emit(ctx.io, opts.globals.json, { ...result, check }, () => renderUpload(result, label));
+	emit(ctx.io, opts.globals.json, { ...result, check, refused: selection.refused }, () =>
+		renderUpload(result, label)
+	);
 
 	if (result.error !== null) throw new DranglerError('modify', result.error);
 	if (!check.ok) {

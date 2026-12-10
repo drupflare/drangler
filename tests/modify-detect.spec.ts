@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,12 +10,16 @@ import {
 	detectProject,
 	DROP,
 	KEEP,
+	LIBRARY_KEEP,
+	LIBRARY_ROOT,
+	MAX_BODY_BYTES,
 	packageOf,
 	readDependencies,
 	RECORD_CAP,
 	selectPackageFiles,
 	walkFiles
 } from '../src/modify/detect';
+import { declare } from '../src/modify/upload';
 
 const DIR = '/work/mantle2';
 
@@ -260,6 +265,84 @@ describe('dependencies', () => {
 	});
 });
 
+describe('a library directory', () => {
+	const LIB = '/work/profiles/panopoly/libraries/demo';
+	const MOUNT = 'profiles/panopoly/libraries/demo';
+	const PIXEL = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x00]);
+
+	function libraries() {
+		const files = memoryFiles({
+			[`${LIB}/demo.js`]: 'window.demo = 1;',
+			[`${LIB}/Client.php`]: '<?php\n',
+			[`${LIB}/readme.md`]: '# demo',
+			[`/work/modules/x/x.info.yml`]: 'name: x\ntype: module\n',
+			[`/work/modules/x/x.module`]: '<?php\n'
+		});
+		files.writeBytes(`${LIB}/pixel.png`, PIXEL);
+		files.writeBytes('/work/modules/x/logo.png', PIXEL);
+		return files;
+	}
+
+	it('detects a library directory and mounts it where the libraries module searches', () => {
+		const project = detectProject(libraries(), LIB);
+		expect(project.shape).toBe('library-tree');
+		expect(packageOf(project)).toMatchObject({ name: 'lib_panopoly_demo', mount: MOUNT });
+	});
+
+	it('names a root library and a site library by the path Drupal searches', () => {
+		const root = memoryFiles({ '/work/libraries/x/x.js': 'x' });
+		expect(packageOf(detectProject(root, '/work/libraries/x'))).toMatchObject({
+			name: 'lib_x',
+			mount: 'libraries/x'
+		});
+		const site = memoryFiles({ '/work/sites/default/libraries/y/y.js': 'y' });
+		expect(packageOf(detectProject(site, '/work/sites/default/libraries/y'))).toMatchObject({
+			name: 'lib_default_y',
+			mount: 'sites/default/libraries/y'
+		});
+	});
+
+	it('keeps a binary web asset under a library root as base64, and the text files as text', () => {
+		const files = libraries();
+		const selection = selectPackageFiles(files, packageOf(detectProject(files, LIB)));
+		const kept = new Map(selection.files.map((f) => [f.path, f]));
+		const png = kept.get(`${MOUNT}/pixel.png`);
+		expect(png?.encoding).toBe('base64');
+		expect([...Buffer.from(png?.source ?? '', 'base64')]).toEqual([...PIXEL]);
+		expect(kept.get(`${MOUNT}/demo.js`)?.encoding).toBeUndefined();
+		expect(kept.has(`${MOUNT}/Client.php`)).toBe(true);
+		expect(selection.skipped.some((s) => s.path === 'readme.md')).toBe(true);
+	});
+
+	it('drops the same binary outside a library root', () => {
+		const files = libraries();
+		const selection = selectPackageFiles(
+			files,
+			packageOf(detectProject(files, '/work/modules/x'))
+		);
+		expect(selection.files.some((f) => f.path.endsWith('logo.png'))).toBe(false);
+	});
+
+	it('refuses a library file the request body cannot carry, by path and limit', () => {
+		const files = libraries();
+		files.writeBytes(`${LIB}/huge.png`, new Uint8Array(MAX_BODY_BYTES).fill(0xff));
+		const selection = selectPackageFiles(files, packageOf(detectProject(files, LIB)));
+		expect(selection.files.some((f) => f.path.endsWith('huge.png'))).toBe(false);
+		expect(selection.skipped.find((s) => s.path === 'huge.png')?.why).toContain(
+			'request body limit'
+		);
+		expect(selection.refused.map((r) => r.path)).toEqual(['huge.png']);
+	});
+
+	it('hashes an encoded file over its bytes, which is the name the site stores it under', async () => {
+		const files = libraries();
+		const selection = selectPackageFiles(files, packageOf(detectProject(files, LIB)));
+		const declared = await declare(selection);
+		const png = declared.find((d) => d.path.endsWith('pixel.png'));
+		expect(png?.hash).toBe(createHash('sha256').update(PIXEL).digest('hex'));
+	});
+});
+
 /**
  * The drift check, against the sibling rather than against drangler's own copy.
  *
@@ -268,8 +351,18 @@ describe('dependencies', () => {
  * fails when the two disagree. Skips when the sibling is absent and FAILS under `REQUIRE_SIBLINGS=1`.
  */
 const HERE = dirname(fileURLToPath(import.meta.url));
-const INSTALL = resolve(HERE, '..', '..', 'worker', 'src', 'ops', 'package-install.ts');
+const INSTALL = resolve(HERE, '..', '..', 'worker', 'src', 'ops', 'composer', 'package-install.ts');
 const installSource = existsSync(INSTALL) ? readFileSync(INSTALL, 'utf8') : null;
+const LIBRARY_SOURCE = resolve(
+	HERE,
+	'..',
+	'..',
+	'worker',
+	'src',
+	'ops',
+	'composer',
+	'library-root.ts'
+);
 if (installSource === null && process.env.REQUIRE_SIBLINGS) {
 	throw new Error(
 		`no worker checkout at ${INSTALL}, and REQUIRE_SIBLINGS says this lane has one.`
@@ -290,6 +383,16 @@ describe.skipIf(installSource === null)('the mount filter tracks the worker', ()
 
 	it('drops the same paths', () => {
 		expect(patterns('DROP')).toEqual(DROP.map((re) => re.toString()));
+	});
+
+	it('keeps the same library extensions under the same library root', () => {
+		const source = readFileSync(LIBRARY_SOURCE, 'utf8');
+		expect(/^export const LIBRARY_KEEP =\s*(.+);$/m.exec(source)?.[1]).toBe(
+			LIBRARY_KEEP.toString()
+		);
+		expect(/^export const LIBRARY_ROOT =\s*(.+);$/m.exec(source)?.[1]).toBe(
+			LIBRARY_ROOT.toString()
+		);
 	});
 
 	it('agrees on the record cap', () => {

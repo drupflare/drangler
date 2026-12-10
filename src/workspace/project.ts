@@ -353,7 +353,7 @@ export function groupMembers(
 		if (current === null || size + bytes > budget) {
 			current = {
 				name: groups.length === 0 ? base : `${base}_${groups.length + 1}`,
-				selection: { files: [], skipped: [], totalBytes: 0 },
+				selection: { files: [], skipped: [], refused: [], totalBytes: 0 },
 				autoload: [],
 				members: []
 			};
@@ -388,7 +388,7 @@ export function selectDelivered(
 	};
 	const selection = files.exists(at)
 		? selectPackageFiles(files, pkg, VENDOR_KEEP)
-		: { files: [], skipped: [], totalBytes: 0 };
+		: { files: [], skipped: [], refused: [], totalBytes: 0 };
 	const isCode = item.mount.startsWith('vendor/') || item.mount.startsWith('libraries/');
 	return {
 		selection,
@@ -488,7 +488,11 @@ export function diffCore(files: FileHost, patched: string, pristine: string): Co
 		.filter((rel) => !DROP.some((re) => re.test(rel)) && KEEP.some((re) => re.test(rel)))
 		.map((rel) => `core/${rel}`)
 		.sort();
-	return { selection: { files: changed, skipped: [], totalBytes }, removed, refused };
+	return {
+		selection: { files: changed, skipped: [], refused: [], totalBytes },
+		removed,
+		refused
+	};
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {

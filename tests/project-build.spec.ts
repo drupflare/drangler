@@ -229,6 +229,7 @@ describe('grouping packages into revisions', () => {
 		selection: {
 			files: paths.map((path) => ({ path, local: path, source: 'x', bytes: 1 })),
 			skipped: [],
+			refused: [],
 			totalBytes: paths.length
 		}
 	});

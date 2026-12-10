@@ -1,12 +1,13 @@
 import type { Context } from '../context';
 import { DranglerError } from '../errors';
 import { ownerCall, replyError, type OwnerReply, type OwnerTarget } from '../owner';
-import { MAX_BODY_BYTES, type DetectedPackage, type PackageSelection } from './detect';
+import { fileHash, MAX_BODY_BYTES, type DetectedPackage, type PackageSelection } from './detect';
 
 /** one file's bytes, under the hash the site will re-compute before it stores them */
 export interface BlobEntry {
 	hash: string;
 	source: string;
+	encoding?: 'base64';
 }
 
 /** a file as the client declares it, before its bytes have been sent */
@@ -154,10 +155,11 @@ export async function uploadPackage(
 	result.plan = readPlan(planned);
 
 	const wanted = new Set(result.plan.want);
-	const outgoing = selection.files
+	const outgoing: BlobEntry[] = selection.files
 		.map((file, index) => ({
 			hash: (declared[index] as DeclaredFile).hash,
-			source: file.source
+			source: file.source,
+			...(file.encoding === undefined ? {} : { encoding: file.encoding })
 		}))
 		.filter((blob) => wanted.has(blob.hash));
 	const batches = planBatches(outgoing, opts.maxBodyBytes);
@@ -214,7 +216,7 @@ export async function declare(selection: PackageSelection): Promise<DeclaredFile
 	return await Promise.all(
 		selection.files.map(async (file) => ({
 			path: file.path,
-			hash: await sha256(file.source),
+			hash: await fileHash(file),
 			bytes: file.bytes
 		}))
 	);
