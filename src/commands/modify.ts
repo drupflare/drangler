@@ -622,6 +622,8 @@ export interface ModifyUploadOptions extends ModifyCheckOptions {
 	message?: string;
 	/** upload despite a check finding */
 	force?: boolean;
+	/** skip the site's boot check on this commit; the caller verifies once after its batch */
+	deferVerify?: boolean;
 }
 
 /**
@@ -650,6 +652,7 @@ export async function runModifyUpload(ctx: Context, opts: ModifyUploadOptions): 
 	const result = await uploadPackage(ctx, owner, pkg, selection, {
 		label,
 		origin: project.dir,
+		...(opts.deferVerify === true ? { verify: false } : {}),
 		...(opts.globals.dryRun ? { dryRun: true } : {})
 	});
 	emit(ctx.io, opts.globals.json, { ...result, check, refused: selection.refused }, () =>

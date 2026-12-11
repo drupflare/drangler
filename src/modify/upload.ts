@@ -92,6 +92,8 @@ export interface UploadOptions {
 	maxBodyBytes?: number;
 	/** what the site registers with the class loader when the commit lands, for vendor packages */
 	autoload?: readonly AutoloadDeclaration[];
+	/** `false` asks the site to skip the boot check on this commit; the caller verifies once after its batch */
+	verify?: boolean;
 }
 
 /** one vendor package's composer autoload, with the mount its files are under */
@@ -198,7 +200,8 @@ export async function uploadPackage(
 			action: 'commit',
 			package: pkg.name,
 			label: opts.label,
-			origin: opts.origin
+			origin: opts.origin,
+			...(opts.verify === false ? { verify: '0' } : {})
 		},
 		body: {
 			files: declared.map((file) => ({ path: file.path, hash: file.hash })),

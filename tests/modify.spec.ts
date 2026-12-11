@@ -641,6 +641,21 @@ describe('modify upload', () => {
 			'add the streak service'
 		);
 	});
+
+	it('asks the site to skip the boot check only under --defer-verify', async () => {
+		const sent = async (deferVerify?: boolean) => {
+			const site = fakeSite();
+			const ctx = ctxFor(memoryFiles(tree()), site.fetch);
+			await runModifyUpload(ctx, {
+				globals: globalsFor(ctx),
+				...(deferVerify === undefined ? {} : { deferVerify })
+			});
+			const commit = site.state.calls.find((c) => c.url.includes('action=commit'));
+			return new URL(commit?.url as string).searchParams.get('verify');
+		};
+		expect(await sent()).toBeNull();
+		expect(await sent(true)).toBe('0');
+	});
 });
 
 describe('batching', () => {

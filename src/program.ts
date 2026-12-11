@@ -1133,6 +1133,10 @@ export function buildProgram(ctx: Context): Command {
 		.option('--message <text>', 'the revision label; defaults to the git subject')
 		.option('--php <path>', 'a local PHP binary, for `php -l`')
 		.option('--force', 'upload despite a check finding')
+		.option(
+			'--defer-verify',
+			'skip the site boot check on this commit; verify once after the last upload'
+		)
 		.addHelpText(
 			'after',
 			[
