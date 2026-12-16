@@ -12,14 +12,14 @@
 <li><a href="" aria-current="page">ConvertPgPartsResult</a></li></ul>
 <h1>Interface ConvertPgPartsResult</h1></div>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">ConvertPgPartsResult</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#datasql">dataSql</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#indexes">indexes</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#indexsql">indexSql</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#lossy">lossy</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#maxstatementchars">maxStatementChars</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#overlimit">overLimit</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">rows</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span> <span class="tsd-kind-property">table</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span> <span class="tsd-kind-property">widest</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span> <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#rows">rows</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#schemasql">schemaSql</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#skipped">skipped</a><span class="tsd-signature-symbol">:</span> <a href="migrate_convert.SkippedStatement.html" class="tsd-signature-type tsd-kind-interface">SkippedStatement</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#tables">tables</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div>
-<section class="tsd-panel tsd-hierarchy" data-refl="4554">
+<section class="tsd-panel tsd-hierarchy" data-refl="4556">
 <h4>Hierarchy</h4>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><span class="tsd-signature-type">Omit</span><span class="tsd-signature-symbol">&lt;</span><a href="migrate_convert.ConvertResult.html" class="tsd-signature-type tsd-kind-interface">ConvertResult</a><span class="tsd-signature-symbol">,</span> <span class="tsd-signature-type">&quot;sql&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;statements&quot;</span><span class="tsd-signature-symbol">&gt;</span>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><span class="tsd-hierarchy-target">ConvertPgPartsResult</span></li></ul></li></ul></section><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/052dff6650a72b542304dd224de14ee617cf554c/src/migrate/convert.ts#L1389">src/migrate/convert.ts:1389</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/migrate/convert.ts#L1389">src/migrate/convert.ts:1389</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -47,20 +47,20 @@
 <div class="tsd-comment tsd-typography"><p>the row inserts</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/052dff6650a72b542304dd224de14ee617cf554c/src/migrate/convert.ts#L1393">src/migrate/convert.ts:1393</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/migrate/convert.ts#L1393">src/migrate/convert.ts:1393</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="indexes"><span>indexes</span><a href="#indexes" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">indexes</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div><aside class="tsd-sources">
 <p>Inherited from <a href="migrate_convert.ConvertResult.html">ConvertResult</a>.<a href="migrate_convert.ConvertResult.html#indexes">indexes</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/052dff6650a72b542304dd224de14ee617cf554c/src/migrate/convert.ts#L48">src/migrate/convert.ts:48</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/migrate/convert.ts#L48">src/migrate/convert.ts:48</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="indexsql"><span>index<wbr/>Sql</span><a href="#indexsql" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">indexSql</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>the <code>CREATE INDEX</code> statements; they replay last</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/052dff6650a72b542304dd224de14ee617cf554c/src/migrate/convert.ts#L1395">src/migrate/convert.ts:1395</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/migrate/convert.ts#L1395">src/migrate/convert.ts:1395</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="lossy"><span>lossy</span><a href="#lossy" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">lossy</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span></div>
@@ -68,7 +68,7 @@
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="migrate_convert.ConvertResult.html">ConvertResult</a>.<a href="migrate_convert.ConvertResult.html#lossy">lossy</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/052dff6650a72b542304dd224de14ee617cf554c/src/migrate/convert.ts#L52">src/migrate/convert.ts:52</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/migrate/convert.ts#L52">src/migrate/convert.ts:52</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="maxstatementchars"><span>max<wbr/>Statement<wbr/>Chars</span><a href="#maxstatementchars" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">maxStatementChars</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
@@ -76,7 +76,7 @@
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="migrate_convert.ConvertResult.html">ConvertResult</a>.<a href="migrate_convert.ConvertResult.html#maxstatementchars">maxStatementChars</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/052dff6650a72b542304dd224de14ee617cf554c/src/migrate/convert.ts#L54">src/migrate/convert.ts:54</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/migrate/convert.ts#L54">src/migrate/convert.ts:54</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="overlimit"><span>over<wbr/>Limit</span><a href="#overlimit" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">overLimit</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-symbol">{</span> <span class="tsd-kind-property">rows</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span> <span class="tsd-kind-property">table</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span> <span class="tsd-kind-property">widest</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span> <span class="tsd-signature-symbol">}</span><span class="tsd-signature-symbol">[]</span></div>
@@ -84,32 +84,32 @@
 </div><aside class="tsd-sources">
 <p>Inherited from <a href="migrate_convert.ConvertResult.html">ConvertResult</a>.<a href="migrate_convert.ConvertResult.html#overlimit">overLimit</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/052dff6650a72b542304dd224de14ee617cf554c/src/migrate/convert.ts#L56">src/migrate/convert.ts:56</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/migrate/convert.ts#L56">src/migrate/convert.ts:56</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="rows"><span>rows</span><a href="#rows" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">rows</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div><aside class="tsd-sources">
 <p>Inherited from <a href="migrate_convert.ConvertResult.html">ConvertResult</a>.<a href="migrate_convert.ConvertResult.html#rows">rows</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/052dff6650a72b542304dd224de14ee617cf554c/src/migrate/convert.ts#L49">src/migrate/convert.ts:49</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/migrate/convert.ts#L49">src/migrate/convert.ts:49</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="schemasql"><span>schema<wbr/>Sql</span><a href="#schemasql" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">schemaSql</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>the <code>CREATE TABLE</code> statements; they replay first</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/052dff6650a72b542304dd224de14ee617cf554c/src/migrate/convert.ts#L1391">src/migrate/convert.ts:1391</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/migrate/convert.ts#L1391">src/migrate/convert.ts:1391</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="skipped"><span>skipped</span><a href="#skipped" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">skipped</span><span class="tsd-signature-symbol">:</span> <a href="migrate_convert.SkippedStatement.html" class="tsd-signature-type tsd-kind-interface">SkippedStatement</a><span class="tsd-signature-symbol">[]</span></div><aside class="tsd-sources">
 <p>Inherited from <a href="migrate_convert.ConvertResult.html">ConvertResult</a>.<a href="migrate_convert.ConvertResult.html#skipped">skipped</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/052dff6650a72b542304dd224de14ee617cf554c/src/migrate/convert.ts#L50">src/migrate/convert.ts:50</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/migrate/convert.ts#L50">src/migrate/convert.ts:50</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member tsd-is-inherited">
 <h3 class="tsd-anchor-link" id="tables"><span>tables</span><a href="#tables" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">tables</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">[]</span></div><aside class="tsd-sources">
 <p>Inherited from <a href="migrate_convert.ConvertResult.html">ConvertResult</a>.<a href="migrate_convert.ConvertResult.html#tables">tables</a></p>
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/052dff6650a72b542304dd224de14ee617cf554c/src/migrate/convert.ts#L47">src/migrate/convert.ts:47</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/migrate/convert.ts#L47">src/migrate/convert.ts:47</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
