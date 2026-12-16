@@ -56,6 +56,23 @@ export const MAX_BODY_BYTES = 2_097_152;
 export const LIBRARY_KEEP =
 	/\.(png|jpe?g|gif|webp|avif|ico|svg|woff2?|ttf|otf|eot|map|html?|txt|xml)$/i;
 
+/**
+ * Data a module reads at runtime: tables, plain text, markup, translations, SQL and office
+ * documents. Text goes as text and anything else as base64. `DATA_KEEP` in the worker's
+ * `ops/composer/package-install.ts` must be this exact literal.
+ */
+export const DATA_KEEP =
+	/\.(csv|tsv|txt|xml|xsd|xsl|xslt|dtd|xlf|xliff|po|pot|ini|sql|html?|ics|vcf|geojson|topojson|jsonl|ndjson|toml|neon|yaml|rdf|ttl|xlsx|xlsm|xls|ods|docx|doc|odt|rtf|pdf|zip|gz|mo|mmdb|sqlite|db)$/i;
+
+/** documentation that ships beside a module and is never read by it; the worker's `DATA_DOCS` */
+export const DATA_DOCS =
+	/(^|\/)(readme|license|licence|changelog|changes|maintainers|copyright|notice|install|upgrade|authors|todo|contributing)(\.[a-z]+)?$/i;
+
+/** whether a path is data a module may read: {@link DATA_KEEP} and not a documentation file */
+export function keepsData(path: string): boolean {
+	return DATA_KEEP.test(path) && !DATA_DOCS.test(path);
+}
+
 /** the mount paths that are library roots, `libraries/` and `profiles|sites/<name>/libraries/` */
 export const LIBRARY_ROOT = /^(libraries|profiles\/[^/]+\/libraries|sites\/[^/]+\/libraries)\//;
 
@@ -391,7 +408,7 @@ export function selectPackageFiles(
 			continue;
 		}
 		const mounted = `${pkg.mount}/${rel}`;
-		const asset = LIBRARY_ROOT.test(mounted) && LIBRARY_KEEP.test(rel);
+		const asset = (LIBRARY_ROOT.test(mounted) && LIBRARY_KEEP.test(rel)) || keepsData(rel);
 		if (!asset && !keep.some((re) => re.test(rel))) {
 			skipped.push({ path: rel, why: 'extension is not executable or readable here' });
 			continue;

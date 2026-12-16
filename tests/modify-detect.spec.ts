@@ -7,6 +7,8 @@ import { UsageError } from '../src/errors';
 import { memoryFiles } from '../src/host/files';
 import {
 	composerNameOf,
+	DATA_DOCS,
+	DATA_KEEP,
 	detectProject,
 	DROP,
 	KEEP,
@@ -206,6 +208,28 @@ describe('selectPackageFiles', () => {
 		]);
 	});
 
+	it('sends a data file as text and a binary one as base64, and skips documentation', () => {
+		const sheet = Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0, 255, 128]);
+		const files = memoryFiles({
+			'/work/x/x.info.yml': 'name: x\ntype: module\ncore_version_requirement: ^11\n',
+			'/work/x/x.module': '<?php\n',
+			'/work/x/data/countries.csv': 'a,b\n1,2\n',
+			'/work/x/data/seed.sql': 'select 1;\n',
+			'/work/x/README.txt': 'docs',
+			'/work/x/README.md': '# x'
+		});
+		files.writeBytes('/work/x/data/book.xlsx', sheet);
+		const selection = selectPackageFiles(files, packageOf(detectProject(files, '/work/x')));
+		const kept = new Map(selection.files.map((f) => [f.path.split('/').pop(), f]));
+		expect(kept.get('countries.csv')?.source).toBe('a,b\n1,2\n');
+		expect(kept.get('countries.csv')?.encoding).toBeUndefined();
+		expect(kept.has('seed.sql')).toBe(true);
+		expect(kept.get('book.xlsx')?.encoding).toBe('base64');
+		expect([...Buffer.from(kept.get('book.xlsx')?.source ?? '', 'base64')]).toEqual([...sheet]);
+		expect(kept.has('README.txt')).toBe(false);
+		expect(kept.has('README.md')).toBe(false);
+	});
+
 	it('skips tests, vendor, node_modules, dotfiles and unreadable extensions', () => {
 		const files = memoryFiles(mantle2());
 		const selection = selectPackageFiles(files, packageOf(detectProject(files, DIR)));
@@ -383,6 +407,12 @@ describe.skipIf(installSource === null)('the mount filter tracks the worker', ()
 
 	it('drops the same paths', () => {
 		expect(patterns('DROP')).toEqual(DROP.map((re) => re.toString()));
+	});
+
+	it('keeps the same data extensions and skips the same documentation names', () => {
+		const source = installSource as string;
+		expect(/^export const DATA_KEEP =\s*(.+);$/m.exec(source)?.[1]).toBe(DATA_KEEP.toString());
+		expect(/^export const DATA_DOCS =\s*(.+);$/m.exec(source)?.[1]).toBe(DATA_DOCS.toString());
 	});
 
 	it('keeps the same library extensions under the same library root', () => {
