@@ -13,7 +13,7 @@
 <h1>Interface DoctorOptions</h1></div>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">DoctorOptions</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#config">config</a><span class="tsd-signature-symbol">?:</span> <a href="config_file.ResolvedConfig.html" class="tsd-signature-type tsd-kind-interface">ResolvedConfig</a><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#identity">identity</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#json">json</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#root">root</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#site">site</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#sitename">siteName</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#sleep">sleep</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">ms</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#source">source</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#timeoutms">timeoutMs</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#token">token</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#workspace">workspace</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/commands/doctor.ts#L110">src/commands/doctor.ts:110</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/commands/doctor.ts#L110">src/commands/doctor.ts:110</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -42,69 +42,69 @@
 <div class="tsd-comment tsd-typography"><p>the resolved config, so the report says which file supplied each setting</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/commands/doctor.ts#L113">src/commands/doctor.ts:113</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/commands/doctor.ts#L113">src/commands/doctor.ts:113</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="identity"><code class="tsd-tag">Optional</code><span>identity</span><a href="#identity" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">identity</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>an ssh key, passed to ssh as -i</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/commands/doctor.ts#L119">src/commands/doctor.ts:119</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/commands/doctor.ts#L119">src/commands/doctor.ts:119</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="json"><code class="tsd-tag">Optional</code><span>json</span><a href="#json" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">json</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/commands/doctor.ts#L111">src/commands/doctor.ts:111</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/commands/doctor.ts#L111">src/commands/doctor.ts:111</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="root"><code class="tsd-tag">Optional</code><span>root</span><a href="#root" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">root</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>the Drupal root on that host</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/commands/doctor.ts#L117">src/commands/doctor.ts:117</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/commands/doctor.ts#L117">src/commands/doctor.ts:117</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="site"><code class="tsd-tag">Optional</code><span>site</span><a href="#site" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">site</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>a site origin to score; without it the local half is all that runs</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/commands/doctor.ts#L121">src/commands/doctor.ts:121</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/commands/doctor.ts#L121">src/commands/doctor.ts:121</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="sitename"><code class="tsd-tag">Optional</code><span>site<wbr/>Name</span><a href="#sitename" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">siteName</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/commands/doctor.ts#L122">src/commands/doctor.ts:122</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/commands/doctor.ts#L122">src/commands/doctor.ts:122</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="sleep"><code class="tsd-tag">Optional</code><span>sleep</span><a href="#sleep" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">sleep</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-symbol">(</span><span class="tsd-kind-parameter">ms</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">)</span> <span class="tsd-signature-symbol">=&gt;</span> <span class="tsd-signature-type">Promise</span><span class="tsd-signature-symbol">&lt;</span><span class="tsd-signature-type">void</span><span class="tsd-signature-symbol">&gt;</span></div>
 <div class="tsd-comment tsd-typography"><p>a spec passes a sleep that does not wait</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/commands/doctor.ts#L128">src/commands/doctor.ts:128</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/commands/doctor.ts#L128">src/commands/doctor.ts:128</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="source"><code class="tsd-tag">Optional</code><span>source</span><a href="#source" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">source</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>an ssh target to survey and score; without it the local half is all that runs</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/commands/doctor.ts#L115">src/commands/doctor.ts:115</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/commands/doctor.ts#L115">src/commands/doctor.ts:115</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="timeoutms"><code class="tsd-tag">Optional</code><span>timeout<wbr/>Ms</span><a href="#timeoutms" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">timeoutMs</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/commands/doctor.ts#L124">src/commands/doctor.ts:124</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/commands/doctor.ts#L124">src/commands/doctor.ts:124</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="token"><code class="tsd-tag">Optional</code><span>token</span><a href="#token" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">token</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/commands/doctor.ts#L123">src/commands/doctor.ts:123</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/commands/doctor.ts#L123">src/commands/doctor.ts:123</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="workspace"><code class="tsd-tag">Optional</code><span>workspace</span><a href="#workspace" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">workspace</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>whether a workspace was given, which decides one <code>not checked</code> row</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/commands/doctor.ts#L126">src/commands/doctor.ts:126</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/commands/doctor.ts#L126">src/commands/doctor.ts:126</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">

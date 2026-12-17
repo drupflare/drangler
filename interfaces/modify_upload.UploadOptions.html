@@ -13,7 +13,7 @@
 <h1>Interface UploadOptions</h1></div>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">UploadOptions</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#autoload">autoload</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-keyword">readonly</span> <a href="modify_upload.AutoloadDeclaration.html" class="tsd-signature-type tsd-kind-interface">AutoloadDeclaration</a><span class="tsd-signature-symbol">[]</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#dryrun">dryRun</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#label">label</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#maxbodybytes">maxBodyBytes</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#origin">origin</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#verify">verify</a><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/modify/upload.ts#L85">src/modify/upload.ts:85</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/modify/upload.ts#L101">src/modify/upload.ts:101</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -37,40 +37,40 @@
 <div class="tsd-comment tsd-typography"><p>what the site registers with the class loader when the commit lands, for vendor packages</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/modify/upload.ts#L94">src/modify/upload.ts:94</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/modify/upload.ts#L110">src/modify/upload.ts:110</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="dryrun"><code class="tsd-tag">Optional</code><span>dry<wbr/>Run</span><a href="#dryrun" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">dryRun</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/modify/upload.ts#L90">src/modify/upload.ts:90</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/modify/upload.ts#L106">src/modify/upload.ts:106</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="label"><span>label</span><a href="#label" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">label</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>the revision label, which is free text a person reads in <code>modify revisions</code></p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/modify/upload.ts#L87">src/modify/upload.ts:87</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/modify/upload.ts#L103">src/modify/upload.ts:103</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="maxbodybytes"><code class="tsd-tag">Optional</code><span>max<wbr/>Body<wbr/>Bytes</span><a href="#maxbodybytes" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">maxBodyBytes</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>how many blobs may go in one request, for a spec that wants two batches out of four files</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/modify/upload.ts#L92">src/modify/upload.ts:92</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/modify/upload.ts#L108">src/modify/upload.ts:108</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="origin"><span>origin</span><a href="#origin" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">origin</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">string</span></div>
 <div class="tsd-comment tsd-typography"><p>a local path, a git sha or a tag; recorded on the revision</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/modify/upload.ts#L89">src/modify/upload.ts:89</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/modify/upload.ts#L105">src/modify/upload.ts:105</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="verify"><code class="tsd-tag">Optional</code><span>verify</span><a href="#verify" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">verify</span><span class="tsd-signature-symbol">?:</span> <span class="tsd-signature-type">boolean</span></div>
 <div class="tsd-comment tsd-typography"><p><code>false</code> asks the site to skip the boot check on this commit; the caller verifies once after its batch</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/drupflare/drangler/blob/d275cd9c2a6b010e2e06f14014ddb85578bcc1fc/src/modify/upload.ts#L96">src/modify/upload.ts:96</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/drupflare/drangler/blob/ba52be394f576cd323749df07d2972a218c8558b/src/modify/upload.ts#L112">src/modify/upload.ts:112</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
