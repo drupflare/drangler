@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { UsageError } from '../src/errors';
-import { memoryFiles } from '../src/host/files';
+import { memoryFiles, nodeFiles } from '../src/host/files';
 import {
+	assetDigest,
 	composerNameOf,
 	DATA_DOCS,
 	DATA_KEEP,
@@ -19,9 +21,11 @@ import {
 	readDependencies,
 	RECORD_CAP,
 	selectPackageFiles,
-	walkFiles
+	textDigest,
+	walkFiles,
+	type PackageFile
 } from '../src/modify/detect';
-import { declare } from '../src/modify/upload';
+import { declare, readBlob } from '../src/modify/upload';
 
 const DIR = '/work/mantle2';
 
@@ -191,10 +195,10 @@ describe('packageOf', () => {
 });
 
 describe('selectPackageFiles', () => {
-	it('keeps what a mounted tree can use and mounts it under the package', () => {
+	it('keeps what a mounted tree can use and mounts it under the package', async () => {
 		const files = memoryFiles(mantle2());
 		const project = detectProject(files, DIR);
-		const selection = selectPackageFiles(files, packageOf(project));
+		const selection = await selectPackageFiles(files, packageOf(project));
 		// json is kept because modules read data files at runtime (jquery_ui's library list)
 		expect(selection.files.map((f) => f.path)).toEqual([
 			'modules/custom/mantle2/composer.json',
@@ -208,7 +212,7 @@ describe('selectPackageFiles', () => {
 		]);
 	});
 
-	it('sends a data file as text and a binary one as base64, and skips documentation', () => {
+	it('sends a data file as text and a binary one as base64, and skips documentation', async () => {
 		const sheet = Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0, 255, 128]);
 		const files = memoryFiles({
 			'/work/x/x.info.yml': 'name: x\ntype: module\ncore_version_requirement: ^11\n',
@@ -219,20 +223,26 @@ describe('selectPackageFiles', () => {
 			'/work/x/README.md': '# x'
 		});
 		files.writeBytes('/work/x/data/book.xlsx', sheet);
-		const selection = selectPackageFiles(files, packageOf(detectProject(files, '/work/x')));
+		const selection = await selectPackageFiles(
+			files,
+			packageOf(detectProject(files, '/work/x'))
+		);
 		const kept = new Map(selection.files.map((f) => [f.path.split('/').pop(), f]));
-		expect(kept.get('countries.csv')?.source).toBe('a,b\n1,2\n');
-		expect(kept.get('countries.csv')?.encoding).toBeUndefined();
+		const blob = (name: string) => readBlob(files, kept.get(name) as PackageFile);
+		expect(blob('countries.csv')).toEqual({
+			hash: kept.get('countries.csv')?.hash,
+			source: 'a,b\n1,2\n'
+		});
 		expect(kept.has('seed.sql')).toBe(true);
-		expect(kept.get('book.xlsx')?.encoding).toBe('base64');
-		expect([...Buffer.from(kept.get('book.xlsx')?.source ?? '', 'base64')]).toEqual([...sheet]);
+		expect(blob('book.xlsx').encoding).toBe('base64');
+		expect([...Buffer.from(blob('book.xlsx').source, 'base64')]).toEqual([...sheet]);
 		expect(kept.has('README.txt')).toBe(false);
 		expect(kept.has('README.md')).toBe(false);
 	});
 
-	it('skips tests, vendor, node_modules, dotfiles and unreadable extensions', () => {
+	it('skips tests, vendor, node_modules, dotfiles and unreadable extensions', async () => {
 		const files = memoryFiles(mantle2());
-		const selection = selectPackageFiles(files, packageOf(detectProject(files, DIR)));
+		const selection = await selectPackageFiles(files, packageOf(detectProject(files, DIR)));
 		const kept = selection.files.map((f) => f.path).join(' ');
 		for (const absent of ['tests/', 'vendor/', 'node_modules/', '.editorconfig', 'README.md']) {
 			expect(kept).not.toContain(absent);
@@ -240,21 +250,104 @@ describe('selectPackageFiles', () => {
 		expect(selection.skipped.length).toBeGreaterThan(0);
 	});
 
-	it('refuses a file no single row can hold, with the byte count', () => {
+	it('refuses a file no single row can hold, with the byte count', async () => {
 		const files = memoryFiles(mantle2({ [`${DIR}/src/Huge.php`]: 'x'.repeat(10) }));
 		const oversized = {
 			...files,
 			size: (path: string) => (path.endsWith('Huge.php') ? RECORD_CAP + 1 : files.size(path))
 		};
-		const selection = selectPackageFiles(oversized, packageOf(detectProject(files, DIR)));
+		const selection = await selectPackageFiles(oversized, packageOf(detectProject(files, DIR)));
 		expect(selection.files.some((f) => f.path.endsWith('Huge.php'))).toBe(false);
 		expect(selection.skipped.find((s) => s.path.endsWith('Huge.php'))?.why).toContain(
 			'record cap'
 		);
 	});
 
+	it('refuses an asset over the body limit on its size, without reading a byte of it', async () => {
+		const files = memoryFiles(mantle2());
+		files.writeBytes(`${DIR}/data/big.zip`, new Uint8Array(MAX_BODY_BYTES + 1));
+		const spied = {
+			...files,
+			readBytes: vi.fn(files.readBytes),
+			readText: vi.fn(files.readText),
+			chunks: vi.fn(files.chunks)
+		};
+		const selection = await selectPackageFiles(spied, packageOf(detectProject(files, DIR)));
+		expect(selection.skipped.find((s) => s.path === 'data/big.zip')?.why).toContain(
+			'request body limit'
+		);
+		expect(spied.readBytes).not.toHaveBeenCalled();
+		expect(spied.readText).not.toHaveBeenCalled();
+		expect(spied.chunks).not.toHaveBeenCalledWith(`${DIR}/data/big.zip`);
+	});
+
+	it('takes every digest from a stream and reads no file whole during selection', async () => {
+		const files = memoryFiles(mantle2({ [`${DIR}/data/table.csv`]: 'a,b\n' }));
+		const spied = {
+			...files,
+			readBytes: vi.fn(files.readBytes),
+			readText: vi.fn(files.readText)
+		};
+		await selectPackageFiles(spied, packageOf(detectProject(files, DIR)));
+		expect(spied.readBytes).not.toHaveBeenCalled();
+		expect(spied.readText).not.toHaveBeenCalled();
+	});
+
 	it('walks nothing for a directory that is not there', () => {
 		expect(walkFiles(memoryFiles({}), '/nowhere')).toEqual([]);
+	});
+});
+
+describe('the digests a selection takes from a stream', () => {
+	/** one byte per chunk, so every multi-byte character and every BOM is split across calls */
+	async function* oneByteAtATime(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
+		for (const byte of bytes) yield Uint8Array.of(byte);
+	}
+
+	const text = Uint8Array.from(Buffer.from('﻿<?php // é 漢 \u{1F600}\n', 'utf8'));
+	const broken = Uint8Array.from([...text, 0xff, 0xc3, 0x0a]);
+
+	it('digests a text file the same in one-byte chunks as read whole', async () => {
+		const reference = createHash('sha256')
+			.update(new TextEncoder().encode(Buffer.from(broken).toString('utf8')))
+			.digest('hex');
+		expect(await textDigest(oneByteAtATime(broken))).toBe(reference);
+	});
+
+	it('keeps a byte order mark, which readFileSync keeps', async () => {
+		const withBom = await textDigest(oneByteAtATime(text));
+		const withoutBom = createHash('sha256')
+			.update(new TextEncoder().encode(Buffer.from(text).toString('utf8').slice(1)))
+			.digest('hex');
+		expect(withBom).not.toBe(withoutBom);
+		expect(withBom).toBe(
+			createHash('sha256')
+				.update(new TextEncoder().encode(Buffer.from(text).toString('utf8')))
+				.digest('hex')
+		);
+	});
+
+	it('hashes an asset over its raw bytes in one-byte chunks, and finds the NUL and the invalid UTF-8', async () => {
+		const raw = createHash('sha256').update(broken).digest('hex');
+		expect(await assetDigest(oneByteAtATime(broken))).toEqual({ hash: raw, text: false });
+		expect(await assetDigest(oneByteAtATime(text))).toEqual({
+			hash: createHash('sha256').update(text).digest('hex'),
+			text: true
+		});
+		const nul = Uint8Array.from([0x61, 0x00, 0x62]);
+		expect((await assetDigest(oneByteAtATime(nul))).text).toBe(false);
+	});
+
+	it('agrees with what readText returns on a real disk', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'drangler-digest-'));
+		const path = join(dir, 'Broken.php');
+		writeFileSync(path, broken);
+		const disk = nodeFiles();
+		expect(await textDigest(disk.chunks(path, 3))).toBe(
+			createHash('sha256')
+				.update(new TextEncoder().encode(disk.readText(path)))
+				.digest('hex')
+		);
 	});
 });
 
@@ -326,31 +419,31 @@ describe('a library directory', () => {
 		});
 	});
 
-	it('keeps a binary web asset under a library root as base64, and the text files as text', () => {
+	it('keeps a binary web asset under a library root as base64, and the text files as text', async () => {
 		const files = libraries();
-		const selection = selectPackageFiles(files, packageOf(detectProject(files, LIB)));
+		const selection = await selectPackageFiles(files, packageOf(detectProject(files, LIB)));
 		const kept = new Map(selection.files.map((f) => [f.path, f]));
-		const png = kept.get(`${MOUNT}/pixel.png`);
-		expect(png?.encoding).toBe('base64');
-		expect([...Buffer.from(png?.source ?? '', 'base64')]).toEqual([...PIXEL]);
-		expect(kept.get(`${MOUNT}/demo.js`)?.encoding).toBeUndefined();
+		const blob = (path: string) => readBlob(files, kept.get(path) as PackageFile);
+		expect(blob(`${MOUNT}/pixel.png`).encoding).toBe('base64');
+		expect([...Buffer.from(blob(`${MOUNT}/pixel.png`).source, 'base64')]).toEqual([...PIXEL]);
+		expect(blob(`${MOUNT}/demo.js`).encoding).toBeUndefined();
 		expect(kept.has(`${MOUNT}/Client.php`)).toBe(true);
 		expect(selection.skipped.some((s) => s.path === 'readme.md')).toBe(true);
 	});
 
-	it('drops the same binary outside a library root', () => {
+	it('drops the same binary outside a library root', async () => {
 		const files = libraries();
-		const selection = selectPackageFiles(
+		const selection = await selectPackageFiles(
 			files,
 			packageOf(detectProject(files, '/work/modules/x'))
 		);
 		expect(selection.files.some((f) => f.path.endsWith('logo.png'))).toBe(false);
 	});
 
-	it('refuses a library file the request body cannot carry, by path and limit', () => {
+	it('refuses a library file the request body cannot carry, by path and limit', async () => {
 		const files = libraries();
 		files.writeBytes(`${LIB}/huge.png`, new Uint8Array(MAX_BODY_BYTES).fill(0xff));
-		const selection = selectPackageFiles(files, packageOf(detectProject(files, LIB)));
+		const selection = await selectPackageFiles(files, packageOf(detectProject(files, LIB)));
 		expect(selection.files.some((f) => f.path.endsWith('huge.png'))).toBe(false);
 		expect(selection.skipped.find((s) => s.path === 'huge.png')?.why).toContain(
 			'request body limit'
@@ -360,7 +453,7 @@ describe('a library directory', () => {
 
 	it('hashes an encoded file over its bytes, which is the name the site stores it under', async () => {
 		const files = libraries();
-		const selection = selectPackageFiles(files, packageOf(detectProject(files, LIB)));
+		const selection = await selectPackageFiles(files, packageOf(detectProject(files, LIB)));
 		const declared = await declare(selection);
 		const png = declared.find((d) => d.path.endsWith('pixel.png'));
 		expect(png?.hash).toBe(createHash('sha256').update(PIXEL).digest('hex'));

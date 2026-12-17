@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
 	moduleNameOf,
@@ -25,8 +26,20 @@ import type { FetchLike } from '../src/health/probe';
 import { scriptedRunner, type CommandResult } from '../src/host/exec';
 import { memoryFiles, type MemoryFiles } from '../src/host/files';
 import type { CheckReport } from '../src/modify/check';
-import { detectProject, packageOf, RECORD_CAP } from '../src/modify/detect';
-import { planBatches, sha256, uploadPackage, type UploadResult } from '../src/modify/upload';
+import {
+	detectProject,
+	packageOf,
+	RECORD_CAP,
+	selectPackageFiles,
+	type PackageFile
+} from '../src/modify/detect';
+import {
+	packBlobs,
+	sha256,
+	uploadPackage,
+	type BlobEntry,
+	type UploadResult
+} from '../src/modify/upload';
 import { ownerTarget } from '../src/owner';
 import { run } from '../src/run';
 import { fail, ok, testContext, testGlobals, type TestContext } from './helpers';
@@ -62,7 +75,7 @@ interface SiteState {
 	active: string | null;
 	/** paths the site currently holds for this package */
 	live: Map<string, string>;
-	calls: { url: string; method: string; body: unknown }[];
+	calls: { url: string; method: string; body: unknown; raw?: string }[];
 	/** a commit the kernel refuses to boot against */
 	refuseCommit: boolean;
 	installable: string;
@@ -89,8 +102,9 @@ function fakeSite(over: Partial<SiteState> = {}): { fetch: FetchLike; state: Sit
 
 	const fn = async (input: unknown, init: RequestInit = {}): Promise<Response> => {
 		const url = new URL(String(input));
-		const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
-		state.calls.push({ url: url.toString(), method: String(init.method ?? 'GET'), body });
+		const raw = typeof init.body === 'string' ? init.body : undefined;
+		const body = raw === undefined ? undefined : JSON.parse(raw);
+		state.calls.push({ url: url.toString(), method: String(init.method ?? 'GET'), body, raw });
 
 		if (url.pathname === '/serve') {
 			return new Response('<html></html>', { headers: { 'x-cfw-cache': 'MISS' } });
@@ -659,38 +673,180 @@ describe('modify upload', () => {
 });
 
 describe('batching', () => {
+	/** packs in-memory blobs through the same generator the upload runs, with each blob as its own file */
+	async function batchesOf(blobs: BlobEntry[], max?: number): Promise<BlobEntry[][]> {
+		const byHash = new Map(blobs.map((blob) => [blob.hash, blob]));
+		const files = blobs.map(
+			(blob) =>
+				({
+					path: blob.hash,
+					local: blob.hash,
+					bytes: 0,
+					hash: blob.hash,
+					asset: false
+				}) as PackageFile
+		);
+		const out: BlobEntry[][] = [];
+		for await (const batch of packBlobs(
+			files,
+			(file) => byHash.get(file.hash) as BlobEntry,
+			max
+		)) {
+			out.push(batch);
+		}
+		return out;
+	}
+
 	/** the budget is measured on the ENCODED entry, because JSON escaping grows a source */
-	it('splits blobs so no request exceeds the body limit', () => {
+	it('splits blobs so no request exceeds the body limit', async () => {
 		const blobs = Array.from({ length: 4 }, (_, i) => ({
 			hash: String(i).repeat(64),
 			source: 'x'.repeat(400)
 		}));
-		expect(planBatches(blobs, 2_097_152)).toHaveLength(1);
-		const split = planBatches(blobs, 1_024 + 1_000);
+		expect(await batchesOf(blobs, 2_097_152)).toHaveLength(1);
+		const split = await batchesOf(blobs, 1_024 + 1_000);
 		expect(split.length).toBeGreaterThan(1);
 		expect(split.flat()).toHaveLength(4);
 	});
 
-	it('measures the request in UTF-8 bytes, so multi-byte sources do not overflow a batch', () => {
+	it('measures the request in UTF-8 bytes, so multi-byte sources do not overflow a batch', async () => {
 		const blobs = Array.from({ length: 4 }, (_, i) => ({
 			hash: String(i).repeat(64),
 			source: '\u00e9'.repeat(400)
 		}));
-		for (const batch of planBatches(blobs, 1_024 + 1_500)) {
+		for (const batch of await batchesOf(blobs, 1_024 + 1_500)) {
 			expect(
 				new TextEncoder().encode(JSON.stringify({ blobs: batch })).length
 			).toBeLessThanOrEqual(1_024 + 1_500);
 		}
 	});
 
-	it('gives a blob larger than the whole budget its own request', () => {
-		const batches = planBatches([{ hash: 'a'.repeat(64), source: 'x'.repeat(5_000) }], 1_100);
+	it('gives a blob larger than the whole budget its own request', async () => {
+		const batches = await batchesOf(
+			[{ hash: 'a'.repeat(64), source: 'x'.repeat(5_000) }],
+			1_100
+		);
 		expect(batches).toHaveLength(1);
 		expect(batches[0]).toHaveLength(1);
 	});
 
-	it('returns nothing for nothing', () => {
-		expect(planBatches([])).toEqual([]);
+	it('returns nothing for nothing', async () => {
+		expect(await batchesOf([])).toEqual([]);
+	});
+
+	/** one blob is read ahead of the batch it may close, since its size is only known once it is read */
+	it('reads each blob as it is packed, never more than one blob ahead of the batch it closes', async () => {
+		const files = ['a', 'b', 'c'].map(
+			(name) =>
+				({
+					path: name,
+					local: name,
+					bytes: 0,
+					hash: name.repeat(64),
+					asset: false
+				}) as PackageFile
+		);
+		const events: string[] = [];
+		const gen = packBlobs(
+			files,
+			(file) => {
+				events.push(`read ${file.path}`);
+				return { hash: file.hash, source: 'x'.repeat(900) };
+			},
+			2_100
+		);
+		for await (const batch of gen) events.push(`batch of ${batch.length}`);
+		expect(events).toEqual([
+			'read a',
+			'read b',
+			'batch of 1',
+			'read c',
+			'batch of 1',
+			'batch of 1'
+		]);
+	});
+});
+
+describe('the request bytes a fixed tree produces', () => {
+	const WIRE = 'tests/fixtures/modify-wire.json';
+	const TARGET = { origin: ORIGIN, site: null, token: TOKEN, timeoutMs: 15_000 };
+
+	/** every file kind the selection treats differently: text, BOM, invalid UTF-8, data, binary, oversize */
+	function fixedTree(): MemoryFiles {
+		const files = memoryFiles(
+			tree({
+				[`${DIR}/src/Quoted.php`]: '<?php\n// "q" \\ tab\té 漢  \n',
+				[`${DIR}/src/Bom.php`]: '﻿<?php\n',
+				[`${DIR}/src/Big.php`]: `<?php\n${'x'.repeat(1_500)}\n`,
+				[`${DIR}/data/table.csv`]: 'a,b\n1,é\n'
+			})
+		);
+		files.writeBytes(
+			`${DIR}/src/Broken.php`,
+			new Uint8Array([0x3c, 0x3f, 0x70, 0xff, 0xfe, 0x0a])
+		);
+		files.writeBytes(
+			`${DIR}/data/archive.zip`,
+			Uint8Array.from({ length: 300 }, (_, i) => (i * 37) % 256)
+		);
+		return files;
+	}
+
+	/** the bytes before the streaming change: the golden file was recorded from that code */
+	it('sends the same bodies, in the same order, as the recorded fixture', async () => {
+		const { fetch, state } = fakeSite();
+		const files = fixedTree();
+		const ctx = ctxFor(files, fetch);
+		const pkg = packageOf(detectProject(files, DIR));
+		const selection = await selectPackageFiles(files, pkg);
+		await uploadPackage(ctx, TARGET, pkg, selection, {
+			label: 'wire',
+			origin: 'wire',
+			maxBodyBytes: 2_000
+		});
+		const wire = state.calls.map((call) => ({ url: call.url, raw: call.raw ?? null }));
+		if (process.env.RECORD_MODIFY_WIRE === '1') {
+			writeFileSync(WIRE, `${JSON.stringify(wire, null, 1)}\n`);
+		}
+		expect(wire).toEqual(JSON.parse(readFileSync(WIRE, 'utf8')));
+		expect(wire.filter((call) => call.url.includes('action=blobs')).length).toBeGreaterThan(1);
+	});
+
+	it('reads no file content before the plan, and reads each file as its batch is built', async () => {
+		const { fetch } = fakeSite();
+		const files = fixedTree();
+		const log: string[] = [];
+		const spied = {
+			...files,
+			readText: (path: string) => {
+				log.push(`read ${path}`);
+				return files.readText(path);
+			},
+			readBytes: (path: string) => {
+				log.push(`read ${path}`);
+				return files.readBytes(path);
+			}
+		} as MemoryFiles;
+		const traced: FetchLike = (url, init) => {
+			log.push(`request ${new URL(String(url)).searchParams.get('action')}`);
+			return fetch(url, init);
+		};
+		const ctx = ctxFor(spied, traced);
+		const pkg = packageOf(detectProject(files, DIR));
+		const selection = await selectPackageFiles(files, pkg);
+		await uploadPackage(ctx, TARGET, pkg, selection, {
+			label: 'lazy',
+			origin: 'lazy',
+			maxBodyBytes: 2_000
+		});
+		const planAt = log.indexOf('request plan');
+		expect(planAt).toBeGreaterThan(-1);
+		expect(log.slice(0, planAt)).toEqual([]);
+		expect(log.filter((entry) => entry.startsWith('read '))).toHaveLength(
+			selection.files.length
+		);
+		const firstBlobs = log.indexOf('request blobs');
+		expect(log.slice(firstBlobs).some((entry) => entry.startsWith('read '))).toBe(true);
 	});
 });
 

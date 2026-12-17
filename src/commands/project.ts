@@ -109,10 +109,12 @@ export async function runProjectBuild(ctx: Context, opts: ProjectBuildOptions): 
 	const plan = computeDelivery(lock, shipped.versions, patchedPackages(ctx.files, dir, lock));
 	const paths = installPaths(ctx.files, dir);
 
-	const members = plan.items.map((item) => ({
-		item,
-		...selectDelivered(ctx.files, dir, item, paths)
-	}));
+	const members = await Promise.all(
+		plan.items.map(async (item) => ({
+			item,
+			...(await selectDelivered(ctx.files, dir, item, paths))
+		}))
+	);
 	const contrib = members.filter((m) => /^(modules|themes|profiles)\//.test(m.item.mount));
 	const code = members.filter((m) => !/^(modules|themes|profiles)\//.test(m.item.mount));
 	const delivered = new Set(members.map((m) => m.dir));
@@ -143,7 +145,7 @@ export async function runProjectBuild(ctx: Context, opts: ProjectBuildOptions): 
 		'project_contrib',
 		contrib.map((m) => ({ label: m.item.name, selection: m.selection, autoload: null }))
 	);
-	add('project_custom', selectCustom(ctx.files, dir, delivered));
+	add('project_custom', await selectCustom(ctx.files, dir, delivered));
 
 	const report: ProjectBuildReport = {
 		project: dir,
@@ -330,7 +332,7 @@ async function coreOverlay(
 		...COMPOSER_ARGS
 	]);
 	const patched = paths.get('drupal/core') ?? `${dir}/vendor/drupal/core`;
-	return diffCore(ctx.files, patched, `${pristine}/vendor/drupal/core`);
+	return await diffCore(ctx.files, patched, `${pristine}/vendor/drupal/core`);
 }
 
 function coreNotes(

@@ -1,5 +1,6 @@
 import {
 	chmodSync,
+	createReadStream,
 	existsSync,
 	mkdirSync,
 	readdirSync,
@@ -34,6 +35,8 @@ export interface FileHost {
 	writeSecret(path: string, text: string): void;
 	/** raw bytes, because a database and a files tree are not text and a decode would corrupt them */
 	readBytes(path: string): Uint8Array;
+	/** the file's bytes in order, `size` at a time, so a caller never holds all of it */
+	chunks(path: string, size?: number): AsyncIterable<Uint8Array>;
 	writeBytes(path: string, bytes: Uint8Array): void;
 	readDir(path: string): DirEntry[];
 	size(path: string): number;
@@ -56,6 +59,8 @@ export function nodeFiles(): FileHost {
 			chmodSync(path, 0o600);
 		},
 		readBytes: (path) => new Uint8Array(readFileSync(path)),
+		chunks: (path, size) =>
+			createReadStream(path, size === undefined ? {} : { highWaterMark: size }),
 		writeBytes: (path, bytes) => {
 			mkdirSync(dirname(path), { recursive: true });
 			writeFileSync(path, bytes);
@@ -67,6 +72,10 @@ export function nodeFiles(): FileHost {
 			})),
 		size: (path) => statSync(path).size
 	};
+}
+
+async function* slices(bytes: Uint8Array, size: number): AsyncGenerator<Uint8Array> {
+	for (let at = 0; at < bytes.length; at += size) yield bytes.subarray(at, at + size);
 }
 
 export interface MemoryFiles extends FileHost {
@@ -125,6 +134,7 @@ export function memoryFiles(seed: Record<string, string> = {}): MemoryFiles {
 			secrets.add(path);
 		},
 		readBytes: (path) => read(path),
+		chunks: (path, size = 65_536) => slices(read(path), size),
 		writeBytes: (path, bytes) => {
 			files.set(path, new Uint8Array(bytes));
 			written.set(path, Buffer.from(bytes).toString('utf8'));

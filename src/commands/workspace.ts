@@ -414,7 +414,7 @@ async function mountModules(
 		for (const project of projects) {
 			if (opts.stop.stopped()) return;
 			const pkg = packageOf(project);
-			const selection = selectPackageFiles(ctx.files, pkg);
+			const selection = await selectPackageFiles(ctx.files, pkg);
 			const rev = await manifestRev(await declare(selection));
 			if (seen.get(pkg.name) === rev) continue;
 			seen.set(pkg.name, rev);

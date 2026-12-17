@@ -1,7 +1,14 @@
 import type { Context } from '../context';
 import { DranglerError } from '../errors';
+import type { FileHost } from '../host/files';
 import { ownerCall, replyError, type OwnerReply, type OwnerTarget } from '../owner';
-import { fileHash, MAX_BODY_BYTES, type DetectedPackage, type PackageSelection } from './detect';
+import {
+	encodeAsset,
+	MAX_BODY_BYTES,
+	type DetectedPackage,
+	type PackageFile,
+	type PackageSelection
+} from './detect';
 
 /** one file's bytes, under the hash the site will re-compute before it stores them */
 export interface BlobEntry {
@@ -48,8 +55,17 @@ export interface UploadResult {
 /** room left for the `{"blobs":[...]}` envelope and the commas between entries */
 const ENVELOPE_BYTES = 1_024;
 
+/** the blob a selected file becomes on the wire, read from disk now and not held before this call */
+export function readBlob(files: FileHost, file: PackageFile): BlobEntry {
+	if (file.asset) return { hash: file.hash, ...encodeAsset(files.readBytes(file.local)) };
+	return { hash: file.hash, source: files.readText(file.local) };
+}
+
 /**
- * Splits blobs into requests that fit the edge's body limit.
+ * Packs the blobs of `files`, in order, into requests that fit the edge's body limit.
+ *
+ * A generator, so each blob is read when it is packed and a batch is released before the next one
+ * is read: the upload holds one request's worth of bytes at a time, not the whole tree.
  *
  * The budget is measured on the ENCODED entry, in UTF-8 bytes, rather than on the file's byte count, because a
  * source full of quotes and newlines grows when it is JSON-encoded and a batch planned against the
@@ -59,27 +75,27 @@ const ENVELOPE_BYTES = 1_024;
  * finding, and sending it alone is what makes the refusal come from the site with a reason rather
  * than from here with an empty batch.
  */
-export function planBatches(
-	blobs: readonly BlobEntry[],
+export async function* packBlobs(
+	files: readonly PackageFile[],
+	read: (file: PackageFile) => BlobEntry,
 	maxBodyBytes: number = MAX_BODY_BYTES
-): BlobEntry[][] {
+): AsyncGenerator<BlobEntry[]> {
 	const budget = Math.max(1, maxBodyBytes - ENVELOPE_BYTES);
-	const batches: BlobEntry[][] = [];
 	let current: BlobEntry[] = [];
 	let size = 0;
-	for (const blob of blobs) {
+	for (const file of files) {
+		const blob = read(file);
 		// bytes on the wire, not UTF-16 units: a source with multi-byte text is larger than it counts
 		const encoded = new TextEncoder().encode(JSON.stringify(blob)).length + 1;
 		if (current.length > 0 && size + encoded > budget) {
-			batches.push(current);
+			yield current;
 			current = [];
 			size = 0;
 		}
 		current.push(blob);
 		size += encoded;
 	}
-	if (current.length > 0) batches.push(current);
-	return batches;
+	if (current.length > 0) yield current;
 }
 
 export interface UploadOptions {
@@ -157,22 +173,17 @@ export async function uploadPackage(
 	result.plan = readPlan(planned);
 
 	const wanted = new Set(result.plan.want);
-	const outgoing: BlobEntry[] = selection.files
-		.map((file, index) => ({
-			hash: (declared[index] as DeclaredFile).hash,
-			source: file.source,
-			...(file.encoding === undefined ? {} : { encoding: file.encoding })
-		}))
-		.filter((blob) => wanted.has(blob.hash));
-	const batches = planBatches(outgoing, opts.maxBodyBytes);
-	result.batches = batches.length;
+	const outgoing = selection.files.filter((file) => wanted.has(file.hash));
+	const read = (file: PackageFile) => readBlob(ctx.files, file);
 
 	if (opts.dryRun === true) {
+		for await (const _batch of packBlobs(outgoing, read, opts.maxBodyBytes)) result.batches++;
 		result.notes.push('dry run: the plan was read and no bytes were sent');
 		return result;
 	}
 
-	for (const batch of batches) {
+	for await (const batch of packBlobs(outgoing, read, opts.maxBodyBytes)) {
+		result.batches++;
 		ctx.io.err(`uploading ${batch.length} blob(s)`);
 		const sent = await ownerCall(ctx, owner, '/modify', {
 			method: 'POST',
@@ -214,15 +225,9 @@ export async function uploadPackage(
 	return result;
 }
 
-/** hashes every file once, in the order the selection walked them */
+/** the declared files, in the order the selection walked them; the hashes were taken during selection */
 export async function declare(selection: PackageSelection): Promise<DeclaredFile[]> {
-	return await Promise.all(
-		selection.files.map(async (file) => ({
-			path: file.path,
-			hash: await fileHash(file),
-			bytes: file.bytes
-		}))
-	);
+	return selection.files.map((file) => ({ path: file.path, hash: file.hash, bytes: file.bytes }));
 }
 
 export async function sha256(source: string): Promise<string> {

@@ -227,7 +227,13 @@ describe('grouping packages into revisions', () => {
 		label,
 		autoload: null,
 		selection: {
-			files: paths.map((path) => ({ path, local: path, source: 'x', bytes: 1 })),
+			files: paths.map((path) => ({
+				path,
+				local: path,
+				bytes: 1,
+				hash: '0'.repeat(64),
+				asset: false
+			})),
 			skipped: [],
 			refused: [],
 			totalBytes: paths.length
@@ -260,7 +266,7 @@ describe('what patching changed in core', () => {
 	const PATCHED = '/p/web/core';
 	const PRISTINE = '/p/.drangler/pristine/vendor/drupal/core';
 
-	it('is the files that differ, with core/ in front, and never the pack-rewritten ones', () => {
+	it('is the files that differ, with core/ in front, and never the pack-rewritten ones', async () => {
 		const files = memoryFiles({
 			[`${PATCHED}/lib/Same.php`]: '<?php // same\n',
 			[`${PRISTINE}/lib/Same.php`]: '<?php // same\n',
@@ -272,7 +278,7 @@ describe('what patching changed in core', () => {
 			[`${PRISTINE}/lib/Drupal/Core/Render/Renderer.php`]: '<?php // pristine\n',
 			[`${PATCHED}/tests/Ignored.php`]: '<?php // tests\n'
 		});
-		const overlay = diffCore(files, PATCHED, PRISTINE);
+		const overlay = await diffCore(files, PATCHED, PRISTINE);
 		expect(overlay.selection.files.map((f) => f.path).sort()).toEqual([
 			'core/lib/Changed.php',
 			'core/lib/New.php'

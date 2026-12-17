@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { UsageError } from '../errors';
 import type { FileHost } from '../host/files';
 
@@ -355,24 +356,53 @@ export interface PackageFile {
 	path: string;
 	/** where it is on this disk */
 	local: string;
-	/** the UTF-8 text, or the base64 of the bytes when `encoding` says so */
-	source: string;
 	bytes: number;
-	encoding?: 'base64';
+	/** the sha256 hex the site stores it under, computed from the file without holding it */
+	hash: string;
+	/** a library or data file, which goes as text when UTF-8 carries every byte and as base64 otherwise */
+	asset: boolean;
 }
 
-/** the sha256 hex a file is stored under: over its bytes, which for a text file are its UTF-8 */
-export async function fileHash(file: Pick<PackageFile, 'source' | 'encoding'>): Promise<string> {
-	const bytes =
-		file.encoding === 'base64'
-			? Buffer.from(file.source, 'base64')
-			: new TextEncoder().encode(file.source);
-	const digest = await crypto.subtle.digest('SHA-256', bytes);
-	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+/** sha256 hex of the UTF-8 a text file is stored as, decoded the way `readFileSync(path, 'utf8')` decodes it */
+export async function textDigest(chunks: AsyncIterable<Uint8Array>): Promise<string> {
+	const hash = createHash('sha256');
+	const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+	const encoder = new TextEncoder();
+	for await (const chunk of chunks) {
+		hash.update(encoder.encode(decoder.decode(chunk, { stream: true })));
+	}
+	hash.update(encoder.encode(decoder.decode()));
+	return hash.digest('hex');
+}
+
+/** sha256 hex of the raw bytes, and whether they are UTF-8 text with no NUL, from one pass */
+export async function assetDigest(
+	chunks: AsyncIterable<Uint8Array>
+): Promise<{ hash: string; text: boolean }> {
+	const hash = createHash('sha256');
+	const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+	let text = true;
+	for await (const chunk of chunks) {
+		hash.update(chunk);
+		if (!text) continue;
+		try {
+			if (decoder.decode(chunk, { stream: true }).includes('\0')) text = false;
+		} catch {
+			text = false;
+		}
+	}
+	if (text) {
+		try {
+			decoder.decode();
+		} catch {
+			text = false;
+		}
+	}
+	return { hash: hash.digest('hex'), text };
 }
 
 /** a library file as text when UTF-8 carries every byte, else as the base64 of its bytes */
-function encodeAsset(bytes: Uint8Array): Pick<PackageFile, 'source' | 'encoding'> {
+export function encodeAsset(bytes: Uint8Array): { source: string; encoding?: 'base64' } {
 	let text: string | undefined;
 	try {
 		text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -392,11 +422,11 @@ export interface PackageSelection {
 }
 
 /** the same allow-list a git delivery goes through, so an upload and a pull mount the same tree */
-export function selectPackageFiles(
+export async function selectPackageFiles(
 	files: FileHost,
 	pkg: DetectedPackage,
 	keep: readonly RegExp[] = KEEP
-): PackageSelection {
+): Promise<PackageSelection> {
 	const selected: PackageFile[] = [];
 	const skipped: { path: string; why: string }[] = [];
 	const refused: { path: string; why: string }[] = [];
@@ -416,16 +446,24 @@ export function selectPackageFiles(
 		const local = `${pkg.dir}/${rel}`;
 		const bytes = files.size(local);
 		if (asset) {
-			const stored = encodeAsset(files.readBytes(local));
+			// stat before read: the text form is never smaller than the file, so a file over the limit is
+			// refused without reading a byte of it
+			if (bytes > MAX_BODY_BYTES) {
+				const why = `${bytes} bytes exceeds the ${MAX_BODY_BYTES} byte request body limit`;
+				skipped.push({ path: rel, why });
+				refused.push({ path: rel, why });
+				continue;
+			}
+			const scan = await assetDigest(files.chunks(local));
 			// the request body binds before the record cap, and a blob cannot be split
-			const wire = stored.encoding === undefined ? bytes : stored.source.length;
+			const wire = scan.text ? bytes : 4 * Math.ceil(bytes / 3);
 			if (wire > MAX_BODY_BYTES) {
 				const why = `${wire} bytes once sent exceeds the ${MAX_BODY_BYTES} byte request body limit`;
 				skipped.push({ path: rel, why });
 				refused.push({ path: rel, why });
 				continue;
 			}
-			selected.push({ path: mounted, local, bytes, ...stored });
+			selected.push({ path: mounted, local, bytes, hash: scan.hash, asset: true });
 			totalBytes += bytes;
 			continue;
 		}
@@ -435,7 +473,8 @@ export function selectPackageFiles(
 			refused.push({ path: rel, why });
 			continue;
 		}
-		selected.push({ path: mounted, local, source: files.readText(local), bytes });
+		const hash = await textDigest(files.chunks(local));
+		selected.push({ path: mounted, local, bytes, hash, asset: false });
 		totalBytes += bytes;
 	}
 	return { files: selected, skipped, refused, totalBytes };

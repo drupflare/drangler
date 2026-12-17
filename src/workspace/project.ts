@@ -7,6 +7,7 @@ import {
 	RECORD_CAP,
 	detectProject,
 	selectPackageFiles,
+	textDigest,
 	walkFiles,
 	type DetectedPackage,
 	type PackageFile,
@@ -371,12 +372,12 @@ export function groupMembers(
 }
 
 /** a package's files, read from where composer put them, under the mount the site expects */
-export function selectDelivered(
+export async function selectDelivered(
 	files: FileHost,
 	dir: string,
 	item: DeliveryItem,
 	paths: ReadonlyMap<string, string>
-): { selection: PackageSelection; autoload: AutoloadDeclaration | null; dir: string } {
+): Promise<{ selection: PackageSelection; autoload: AutoloadDeclaration | null; dir: string }> {
 	const at = paths.get(item.name) ?? `${dir}/vendor/${item.name}`;
 	const pkg: DetectedPackage = {
 		name: item.name,
@@ -387,7 +388,7 @@ export function selectDelivered(
 		dependencies: []
 	};
 	const selection = files.exists(at)
-		? selectPackageFiles(files, pkg, VENDOR_KEEP)
+		? await selectPackageFiles(files, pkg, VENDOR_KEEP)
 		: { files: [], skipped: [], refused: [], totalBytes: 0 };
 	const isCode = item.mount.startsWith('vendor/') || item.mount.startsWith('libraries/');
 	return {
@@ -408,11 +409,11 @@ export function selectDelivered(
  * The files of the project's own code: custom modules, themes and profiles, plus whatever sits in
  * the docroot's `libraries/` that composer did not put there.
  */
-export function selectCustom(
+export async function selectCustom(
 	files: FileHost,
 	dir: string,
 	delivered: ReadonlySet<string>
-): Member[] {
+): Promise<Member[]> {
 	const members: Member[] = [];
 	let project;
 	try {
@@ -423,7 +424,7 @@ export function selectCustom(
 	for (const pkg of project.packages) {
 		members.push({
 			label: pkg.mount,
-			selection: selectPackageFiles(files, pkg),
+			selection: await selectPackageFiles(files, pkg),
 			autoload: null
 		});
 	}
@@ -444,7 +445,7 @@ export function selectCustom(
 			};
 			members.push({
 				label: pkg.mount,
-				selection: selectPackageFiles(files, pkg, VENDOR_KEEP),
+				selection: await selectPackageFiles(files, pkg, VENDOR_KEEP),
 				autoload: null
 			});
 		}
@@ -461,7 +462,11 @@ export interface CoreOverlay {
 }
 
 /** what patching changed in core: the files of `patched` that differ from `pristine`, under `core/` */
-export function diffCore(files: FileHost, patched: string, pristine: string): CoreOverlay {
+export async function diffCore(
+	files: FileHost,
+	patched: string,
+	pristine: string
+): Promise<CoreOverlay> {
 	const changed: PackageFile[] = [];
 	const refused: string[] = [];
 	const after = walkFiles(files, patched).sort();
@@ -481,7 +486,8 @@ export function diffCore(files: FileHost, patched: string, pristine: string): Co
 			refused.push(path);
 			continue;
 		}
-		changed.push({ path, local, source: files.readText(local), bytes });
+		const hash = await textDigest(files.chunks(local));
+		changed.push({ path, local, bytes, hash, asset: false });
 		totalBytes += bytes;
 	}
 	const removed = [...before]

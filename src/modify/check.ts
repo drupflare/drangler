@@ -2,7 +2,6 @@ import type { Context } from '../context';
 import { ownerCall, type OwnerTarget } from '../owner';
 import {
 	composerNameOf,
-	fileHash,
 	MAX_BODY_BYTES,
 	RECORD_CAP,
 	type DetectedPackage,
@@ -10,7 +9,7 @@ import {
 	type PackageFile,
 	type PackageSelection
 } from './detect';
-import { planBatches, type BlobEntry } from './upload';
+import { packBlobs, readBlob } from './upload';
 
 /** extensions `php -l` can say anything about; a `.yml` or a `.twig` is not one of them */
 const LINTABLE = /\.(php|module|inc|install|theme|profile|engine)$/;
@@ -80,20 +79,17 @@ export async function checkPackage(
 	selection: PackageSelection,
 	opts: CheckOptions = {}
 ): Promise<CheckReport> {
-	const blobs: BlobEntry[] = await Promise.all(
-		selection.files.map(async (file) => ({
-			hash: await fileHash(file),
-			source: file.source,
-			...(file.encoding === undefined ? {} : { encoding: file.encoding })
-		}))
-	);
+	let batches = 0;
+	for await (const _batch of packBlobs(selection.files, (file) => readBlob(ctx.files, file))) {
+		batches++;
+	}
 	const report: CheckReport = {
 		package: pkg.name,
 		mount: pkg.mount,
 		files: selection.files.length,
 		skipped: selection.skipped.length,
 		bytes: selection.totalBytes,
-		batches: planBatches(blobs).length,
+		batches,
 		lint: await lintFiles(ctx, selection.files, opts.php),
 		oversized: oversizedFiles(selection.files),
 		collisions: mountCollisions(project),

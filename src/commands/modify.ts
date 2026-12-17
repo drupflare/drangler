@@ -58,11 +58,11 @@ function projectDir(ctx: Context, opts: ModifyOptions): string {
 	return resolve(configured.from === null ? ctx.cwd : dirname(configured.from), configured.root);
 }
 
-function resolveProject(ctx: Context, opts: ModifyOptions): Resolved {
+async function resolveProject(ctx: Context, opts: ModifyOptions): Promise<Resolved> {
 	const project = detectProject(ctx.files, projectDir(ctx, opts));
 	const wanted = opts.package ?? readModule(opts.globals.config).package ?? undefined;
 	const pkg = packageOf(project, wanted);
-	return { project, pkg, selection: selectPackageFiles(ctx.files, pkg) };
+	return { project, pkg, selection: await selectPackageFiles(ctx.files, pkg) };
 }
 
 export interface ModifyInitOptions extends ModifyOptions {
@@ -97,7 +97,7 @@ export async function runModifyInit(ctx: Context, opts: ModifyInitOptions): Prom
 	const { globals } = opts;
 	const project = detectProject(ctx.files, projectDir(ctx, opts));
 	const pkg = packageOf(project, opts.name ?? opts.package);
-	const selection = selectPackageFiles(ctx.files, pkg);
+	const selection = await selectPackageFiles(ctx.files, pkg);
 	const report: ModifyInitReport = {
 		shape: project.shape,
 		from: project.from,
@@ -246,7 +246,7 @@ export interface ModifyStatusReport {
 
 /** What is live on the site, against what is on this disk. */
 export async function runModifyStatus(ctx: Context, opts: ModifyOptions): Promise<void> {
-	const { pkg, project, selection } = resolveProject(ctx, opts);
+	const { pkg, project, selection } = await resolveProject(ctx, opts);
 	const owner = ownerTarget(opts.globals);
 	const declared = await declare(selection);
 	const reply = await ownerCall(ctx, owner, '/modify', {
@@ -363,7 +363,7 @@ const NO_COUNTS: Record<DiffKind, number> = { added: 0, modified: 0, removed: 0,
  * sent, because the site already holds the blob from an earlier revision.
  */
 export async function runModifyDiff(ctx: Context, opts: ModifyDiffOptions): Promise<void> {
-	const { pkg, selection } = resolveProject(ctx, opts);
+	const { pkg, selection } = await resolveProject(ctx, opts);
 	const owner = ownerTarget(opts.globals);
 	const declared = await declare(selection);
 	const report: ModifyDiffReport =
@@ -563,7 +563,7 @@ export async function runModifyCheck(ctx: Context, opts: ModifyCheckOptions): Pr
 }
 
 async function gatherCheck(ctx: Context, opts: ModifyCheckOptions): Promise<CheckReport> {
-	const { project, pkg, selection } = resolveProject(ctx, opts);
+	const { project, pkg, selection } = await resolveProject(ctx, opts);
 	return await checkPackage(ctx, project, pkg, selection, {
 		...(opts.php === undefined ? {} : { php: opts.php }),
 		...(opts.deps === true ? { deps: true, owner: ownerTarget(opts.globals) } : {})
@@ -634,7 +634,7 @@ export interface ModifyUploadOptions extends ModifyCheckOptions {
  * exits 3, because the upload did land and something was said about it.
  */
 export async function runModifyUpload(ctx: Context, opts: ModifyUploadOptions): Promise<void> {
-	const { project, pkg, selection } = resolveProject(ctx, opts);
+	const { project, pkg, selection } = await resolveProject(ctx, opts);
 	const owner = ownerTarget(opts.globals);
 	const check = await checkPackage(ctx, project, pkg, selection, {
 		...(opts.php === undefined ? {} : { php: opts.php }),
@@ -717,7 +717,7 @@ export async function runModifyRevisions(
 	ctx: Context,
 	opts: ModifyRevisionsOptions
 ): Promise<void> {
-	const { pkg } = resolveProject(ctx, opts);
+	const { pkg } = await resolveProject(ctx, opts);
 	const owner = ownerTarget(opts.globals);
 	const reply = await ownerCall(ctx, owner, '/modify', {
 		params: { action: 'revisions', package: pkg.name, limit: opts.limit ?? 20 }
@@ -823,7 +823,7 @@ export async function runModifyActivate(
 	rev: string | undefined,
 	opts: ModifyActivateOptions
 ): Promise<void> {
-	const { pkg } = resolveProject(ctx, opts);
+	const { pkg } = await resolveProject(ctx, opts);
 	if (!opts.globals.yes) {
 		throw new UsageError('this changes what the site serves; pass --yes to say so on purpose');
 	}
@@ -879,7 +879,7 @@ export async function runModifyRollback(ctx: Context, opts: ModifyOptions): Prom
 
 /** Deletes a stored revision and the blobs no surviving manifest still names. */
 export async function runModifyDrop(ctx: Context, rev: string, opts: ModifyOptions): Promise<void> {
-	const { pkg } = resolveProject(ctx, opts);
+	const { pkg } = await resolveProject(ctx, opts);
 	if (!opts.globals.yes) {
 		throw new UsageError('dropping a revision cannot be undone; pass --yes');
 	}
@@ -1140,7 +1140,7 @@ export async function runModifyRelease(ctx: Context, opts: ModifyReleaseOptions)
 		);
 	}
 
-	const { pkg, selection } = resolveProject(ctx, opts);
+	const { pkg, selection } = await resolveProject(ctx, opts);
 	const owner = ownerTarget(opts.globals);
 	const result = await uploadPackage(ctx, owner, pkg, selection, {
 		label: opts.message ?? tag,
