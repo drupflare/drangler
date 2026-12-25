@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -8,7 +8,7 @@ import { DranglerError, EXIT } from '../../src/errors';
 import { nodeFiles } from '../../src/host/files';
 import { bufferIo, type BufferIo } from '../../src/io';
 import { run } from '../../src/run';
-import { interpreterFiles, inWorkspace, REQUIRED_ARTIFACTS } from '../../src/workspace/artifacts';
+import { expectedArtifacts, interpreterFiles, inWorkspace } from '../../src/workspace/artifacts';
 import { planBuild, runPlan, type BuildReport } from '../../src/workspace/build';
 import { isWorkerCheckout, readState, WORKER_PACKAGE } from '../../src/workspace/layout';
 import { resolveSource } from '../../src/workspace/source';
@@ -19,9 +19,15 @@ import { cloneGate, resolvePayload, WORKER_REF, WORKER_SOURCE } from './helpers/
 const skip = await cloneGate();
 const payload = skip ? null : await resolvePayload();
 
+/** the worker moved its hydrate script into a folder, and releases older than that are still cloned */
+function hydrateScript(workspace: string): string {
+	const moved = join(workspace, 'scripts/hydrate/run.ts');
+	return existsSync(moved) ? moved : join(workspace, 'scripts/hydrate.ts');
+}
+
 /** which payload kind the cloned checkout's own `hydrate` would take, or `none` */
 async function checkoutPayload(workspace: string): Promise<string> {
-	const hydrate = (await import(join(workspace, 'scripts/hydrate.ts'))) as {
+	const hydrate = (await import(hydrateScript(workspace))) as {
 		resolvePayloadSource: (
 			root: string,
 			tag: string,
@@ -147,7 +153,7 @@ describe.skipIf(skip)('a live clone of drupflare/worker', () => {
 		expect(report.failed).toEqual(['artifacts']);
 
 		const missing = report.checks.find((c) => c.id === 'artifacts')?.detail ?? '';
-		for (const artifact of REQUIRED_ARTIFACTS) {
+		for (const artifact of expectedArtifacts(ctx.files, workspace)) {
 			// a tracked artifact ships in the clone, so a report naming it would be the bug
 			if (artifact.tracked === true) {
 				expect(ctx.files.exists(inWorkspace(workspace, artifact.path))).toBe(true);
@@ -225,7 +231,7 @@ describe.skipIf(skip)('a live clone of drupflare/worker', () => {
 		expect(hydrateStep({ fromSource: true })).toContain('--from-source');
 		expect(hydrateStep({ payloadOnly: true })).toContain('--payload-only');
 
-		const hydrate = readFileSync(join(workspace, 'scripts/hydrate.ts'), 'utf8');
+		const hydrate = readFileSync(hydrateScript(workspace), 'utf8');
 		for (const flag of ['--payload-only', '--from-source']) {
 			expect(hydrate, `the checkout's hydrate.ts never reads ${flag}`).toContain(flag);
 		}

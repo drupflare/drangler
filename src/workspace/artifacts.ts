@@ -14,6 +14,8 @@ export interface RequiredArtifact {
 	 * to know the difference. Reading it off the `produces` prose instead would break on a reword.
 	 */
 	tracked?: boolean;
+	/** the `.assetsignore` line a checkout carries once it ships this path; older ones lack both */
+	shippedBy?: string;
 	/** the specific producer; `bun run hydrate` produces every one of them at once */
 	produces: string;
 }
@@ -40,40 +42,48 @@ export const REQUIRED_ARTIFACTS: readonly RequiredArtifact[] = [
 	},
 	// tracked since worker's `fix: hydrate overwrote files the repository owns`; still regenerable,
 	// which is why it keeps its producer where robots.txt has none
-	{ path: 'assets/driver.json', tracked: true, produces: 'bun run assets:driver' },
+	{ path: 'assets/driver.json', tracked: true, produces: 'bun run assets:drupal:driver' },
 	{
 		path: 'assets/spool-sw.js',
 		tracked: true,
+		shippedBy: '!/spool-sw.js',
 		produces: 'tracked in the repository; a checkout already has it'
 	},
 	{
 		path: 'assets/.spool',
 		dir: true,
 		tracked: true,
-		produces: 'bun scripts/pack-spool.ts; tracked in the repository, a checkout already has it'
+		shippedBy: '!/.spool/',
+		produces: 'bun scripts/pack/spool.ts; tracked in the repository, a checkout already has it'
 	},
 	{
 		path: 'assets/prefill.json',
-		produces: 'bun scripts/lift-prefill.ts (needs a running worker)'
+		produces: 'bun scripts/lift/prefill.ts (needs a running worker)'
 	},
 	// the Workers Assets tree, which answers /core/** without the Worker running. Absent, a site
 	// deploys and serves Drupal with no stylesheets, scripts or fonts
-	{ path: 'assets/core', dir: true, produces: 'bun run assets:static (needs drupal-src)' },
-	{ path: 'assets/modules', dir: true, produces: 'bun run assets:static (needs drupal-src)' },
+	{ path: 'assets/core', dir: true, produces: 'bun run assets:drupal:static (needs drupal-src)' },
+	{
+		path: 'assets/modules',
+		dir: true,
+		produces: 'bun run assets:drupal:static (needs drupal-src)'
+	},
 	{
 		path: 'assets/drupal-pf/core.pf.json',
-		produces: 'bun run assets:twig && bun run assets:core && bun run assets:pack'
+		produces:
+			'bun run assets:drupal:twig && bun run assets:drupal:core && bun run assets:drupal:pack'
 	},
 	{
 		path: 'assets/drupal-pf/core.pf.bin',
-		produces: 'bun run assets:twig && bun run assets:core && bun run assets:pack'
+		produces:
+			'bun run assets:drupal:twig && bun run assets:drupal:core && bun run assets:drupal:pack'
 	},
 	{
 		path: 'assets/drupal-sql',
 		dir: true,
-		produces: 'bun run assets:sql (needs assets/drupal/site.sqlite)'
+		produces: 'bun run assets:drupal:sql (needs assets/drupal/site.sqlite)'
 	},
-	{ path: 'assets/drupal/twig-bake.json', produces: 'bun run assets:twig' }
+	{ path: 'assets/drupal/twig-bake.json', produces: 'bun run assets:drupal:twig' }
 ];
 
 /** the one command that produces all of {@link REQUIRED_ARTIFACTS}, from a published release */
@@ -161,6 +171,21 @@ export interface MissingArtifact {
 }
 
 /**
+ * The required artifacts this checkout ships.
+ *
+ * A release can be older than drangler. One that predates a path has no `.assetsignore` line for
+ * it, and demanding the path made `validate` fail on the newest release.
+ */
+export function expectedArtifacts(files: FileHost, root: string): RequiredArtifact[] {
+	const ignore = inWorkspace(root, 'assets/.assetsignore');
+	if (!files.exists(ignore)) return [...REQUIRED_ARTIFACTS];
+	const lines = files.readText(ignore).split('\n');
+	return REQUIRED_ARTIFACTS.filter(
+		(a) => a.shippedBy === undefined || lines.includes(a.shippedBy)
+	);
+}
+
+/**
  * Which required artifacts a checkout does not have.
  *
  * A directory entry counts as present only when it holds something: `assets/drupal-sql/` survives a
@@ -169,7 +194,7 @@ export interface MissingArtifact {
  */
 export function missingArtifacts(files: FileHost, root: string): MissingArtifact[] {
 	const missing: MissingArtifact[] = [];
-	for (const artifact of REQUIRED_ARTIFACTS) {
+	for (const artifact of expectedArtifacts(files, root)) {
 		const abs = inWorkspace(root, artifact.path);
 		const present =
 			files.exists(abs) && (artifact.dir !== true || readDirSafe(files, abs).length > 0);

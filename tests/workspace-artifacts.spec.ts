@@ -13,7 +13,7 @@ import {
 import { WORKER_SEAM_PATH, WORKSPACE, workerTree } from './helpers';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const RELEASE_PAYLOAD = resolve(HERE, '..', '..', 'worker', 'scripts', 'release-payload.ts');
+const RELEASE_PAYLOAD = resolve(HERE, '..', '..', 'worker', 'scripts', 'release', 'payload.ts');
 
 describe('inWorkspace', () => {
 	it('joins without pulling a path module into the seam', () => {
@@ -92,6 +92,24 @@ describe('missingArtifacts', () => {
 		const missing = missingArtifacts(files, WORKSPACE);
 		expect(missing.map((m) => m.path)).toEqual(REQUIRED_ARTIFACTS.map((a) => a.path));
 		for (const entry of missing) expect(entry.produces).not.toBe('');
+	});
+
+	/** v1.0.5 has no spool files, and demanding them failed `validate` on a clean build of it */
+	it('asks a checkout only for the paths its own assets ignore file ships', () => {
+		const tree = workerTree();
+		delete tree[`${WORKSPACE}/assets/spool-sw.js`];
+		delete tree[`${WORKSPACE}/assets/.spool/client.js`];
+		const older = { ...tree, [`${WORKSPACE}/assets/.assetsignore`]: '/*\n!/robots.txt\n' };
+		expect(missingArtifacts(memoryFiles(older), WORKSPACE)).toEqual([]);
+
+		const newer = {
+			...tree,
+			[`${WORKSPACE}/assets/.assetsignore`]: '/*\n!/spool-sw.js\n!/.spool/\n'
+		};
+		expect(missingArtifacts(memoryFiles(newer), WORKSPACE).map((m) => m.path)).toEqual([
+			'assets/spool-sw.js',
+			'assets/.spool'
+		]);
 	});
 
 	it('counts an EMPTY chunk directory as missing, because it deploys and serves nothing', () => {
@@ -211,6 +229,6 @@ describe.skipIf(payloadSource === null)('the required set tracks what the worker
 
 	it('offers the one command that produces all of them', () => {
 		expect(HYDRATE_COMMAND).toBe('bun run hydrate');
-		expect(payloadSource!).toContain('scripts/hydrate.ts');
+		expect(payloadSource!).toContain('scripts/hydrate/run.ts');
 	});
 });
