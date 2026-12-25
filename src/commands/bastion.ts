@@ -1,105 +1,43 @@
-import { isAbsolute, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { parseWranglerConfig } from '../cloudflare/config';
 import type { GlobalOptions } from '../config/globals';
 import type { Context } from '../context';
 import { DranglerError, UsageError } from '../errors';
 import { emit, kv } from '../format';
 import { destination, parseTarget, type SshTarget } from '../migrate/target';
 import { sshArgs } from '../migrate/transport';
-import { pinRelease, resolveSource } from '../workspace/source';
+import { resolveWorkspace } from '../workspace/layout';
+import { runDeployCommand } from './workspace';
 
 export interface BastionDeployOptions {
 	globals: GlobalOptions;
 	on?: string;
 	identity?: string;
 	tenant?: string;
+	/** a Worker project with its own wrangler config; the drupflare workspace when absent */
+	project?: string;
+	/** a prebuilt bundle already on the server, or at an https URL, instead of a local build */
 	bundle?: string;
 	checksum?: string;
-	vars?: string;
 	bastionConfig?: string;
 }
 
-/** what a drupflare payload needs bound; a bundle carries no wrangler config to say so */
-export const BASTION_VARS: Readonly<Record<string, string>> = {
-	CMS: 'drupal',
-	LAZY_MOUNT: '1',
-	LAZY_FS_BUDGET_BYTES: '4194304',
-	GEN_BUCKET_MS: '5000',
-	ASSET_AGGREGATES: '1'
-};
-
-const RELEASES = 'https://github.com/drupflare/worker/releases/download';
-/** a box may download up to 256 MiB before it answers */
+/** the first bastion whose `site add` and `deploy` read a project's wrangler config */
+const MIN_BASTION = [1, 1, 0];
+/** a box may unpack, build and place a large site before it answers */
 const SSH_TIMEOUT_MS = 15 * 60_000;
 const HOSTNAME = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // these end up in remote command text, so nothing a shell would read is allowed
 const URL_OR_PATH = /^(https:\/\/|\/)[A-Za-z0-9._~:/?&=%+-]*$/;
+const UPLOADED = /^\/tmp\/drangler-[A-Za-z0-9]+\.tar\.gz$/;
 
-interface Release {
-	bundle: string;
-	checksum: string | null;
-}
-
-/**
- * The newest worker release's box bundle and its published digest.
- *
- * NOT `drupflare-worker-<v>.tar.gz`: that is the payload a checkout hydrates from, holding assets
- * and a manifest with no JavaScript, and bastion accepts it and then cannot start the tenant.
- */
-async function latestBundle(ctx: Context, timeoutMs: number): Promise<Release> {
-	const source = await pinRelease(ctx.runner, resolveSource(ctx.env), false);
-	const version = /^v(\d+\.\d+\.\d+)$/.exec(source.ref)?.[1];
-	if (version === undefined) {
-		throw new DranglerError(
-			'bastion',
-			'could not find a worker release; pass --bundle <url or path on the server>'
-		);
-	}
-	const name = `drupflare-box-bundle-${version}.tar.gz`;
-	const sums = await ctx.fetch(`${RELEASES}/${source.ref}/SHA256SUMS`, {
-		signal: AbortSignal.timeout(timeoutMs)
-	});
-	const line = sums.ok
-		? (await sums.text()).split('\n').find((l) => l.endsWith(name))
-		: undefined;
-	const checksum = /^[0-9a-f]{64}/.exec(line ?? '')?.[0] ?? null;
-	if (checksum === null) {
-		throw new DranglerError(
-			'bastion',
-			`release ${source.ref} has no box bundle (${name}), which is what bastion runs; pass --bundle <url or path on the server> with one`
-		);
-	}
-	return { bundle: `${RELEASES}/${source.ref}/${name}`, checksum };
-}
-
-/** the vars file text, from the defaults plus an optional local file */
-function varsJson(ctx: Context, path: string | undefined): string {
-	let extra: Record<string, unknown> = {};
-	if (path !== undefined) {
-		const file = isAbsolute(path) ? path : resolve(ctx.cwd, path);
-		if (!ctx.files.exists(file)) throw new UsageError(`${file} does not exist`);
-		try {
-			extra = JSON.parse(ctx.files.readText(file)) as Record<string, unknown>;
-		} catch {
-			throw new UsageError(`${file} is not a JSON object`);
-		}
-	}
-	const vars = { ...BASTION_VARS, ...extra };
-	for (const [key, value] of Object.entries(vars)) {
-		const scalar = ['string', 'number', 'boolean'].includes(typeof value);
-		if (!/^[A-Z_][A-Z0-9_]*$/.test(key) || !scalar) {
-			throw new UsageError(`--vars cannot carry ${key}`);
-		}
-	}
-	return JSON.stringify(vars);
-}
-
-/** `shown` stands in for a command that carries values, which are never printed */
+/** `shown` stands in for a command too long to print; `input` goes to it on stdin */
 async function remote(
 	ctx: Context,
 	target: SshTarget,
 	command: string,
-	{ shown = command, input }: { shown?: string; input?: string } = {}
+	{ shown = command, input }: { shown?: string; input?: Uint8Array } = {}
 ): Promise<string> {
 	ctx.io.err(`${destination(target)}$ ${shown}`);
 	// no retry: a `site add` that ran and lost its connection must not run twice
@@ -117,76 +55,166 @@ async function remote(
 	return result.stdout;
 }
 
+async function requireBastion(ctx: Context, target: SshTarget): Promise<void> {
+	const said = (await remote(ctx, target, 'bastion --version')).trim();
+	const found = /(\d+)\.(\d+)\.(\d+)/.exec(said)?.slice(1).map(Number);
+	const older =
+		found === undefined ||
+		found.some(
+			(n, i) =>
+				n < MIN_BASTION[i]! && found.slice(0, i).join() === MIN_BASTION.slice(0, i).join()
+		);
+	if (older) {
+		throw new DranglerError(
+			'bastion',
+			`the server has bastion ${said || 'of no version'}; ${MIN_BASTION.join('.')} or later reads a project's wrangler.jsonc`
+		);
+	}
+}
+
+/** wrangler's own output goes to stderr, so stdout stays the one report */
+function toStderr(ctx: Context): Context {
+	return {
+		...ctx,
+		io: { out: (text) => ctx.io.err(text), err: (text) => ctx.io.err(text) },
+		runner: {
+			...ctx.runner,
+			run: (file, args, opts) => ctx.runner.run(file, args, opts),
+			spawn: async (file, args, opts) => {
+				const result = await ctx.runner.run(file, args, {
+					...opts,
+					timeoutMs: SSH_TIMEOUT_MS
+				});
+				for (const text of [result.stdout, result.stderr]) {
+					if (text.trim() !== '') ctx.io.err(text.trimEnd());
+				}
+				return result.code;
+			}
+		}
+	};
+}
+
+/** the config a project deploys, following the redirect a framework build writes */
+function projectConfig(ctx: Context, dir: string): string {
+	const redirect = join(dir, '.wrangler/deploy/config.json');
+	if (ctx.files.exists(redirect)) {
+		const { configPath } = JSON.parse(ctx.files.readText(redirect)) as { configPath?: string };
+		if (configPath !== undefined) return resolve(dirname(redirect), configPath);
+	}
+	const found = ['wrangler.jsonc', 'wrangler.json']
+		.map((name) => join(dir, name))
+		.find((path) => ctx.files.exists(path));
+	if (found === undefined) {
+		throw new UsageError(`${dir} has no wrangler.jsonc or wrangler.json`);
+	}
+	return found;
+}
+
 /**
- * Writes the vars to a private file the server names, for the one call that reads it.
- *
- * The host runs other tenants, so the name is unpredictable, the mode is owner-only and the file is
- * removed whether or not the call succeeds.
+ * Builds the project with its own wrangler and packs what bastion serves: the built modules, the
+ * assets folder and a `wrangler.jsonc` that names both. Answers the archive's path.
  */
-async function withVarsFile(
+async function buildBundle(
+	ctx: Context,
+	host: string,
+	opts: BastionDeployOptions
+): Promise<{ archive: string; project: string }> {
+	const stamp = ctx.now().toISOString().replace(/[-:.]/g, '');
+	const work = join(ctx.cwd, '.drangler/bastion', host, stamp);
+	const out = join(work, 'out');
+	const quiet = toStderr(ctx);
+	const dryRun = ['--dry-run', '--outdir', out];
+
+	let project: string;
+	if (opts.project === undefined) {
+		// the drupflare workspace, built and gated the way `deploy` does it
+		await runDeployCommand(quiet, dryRun, {
+			globals: { ...opts.globals, dryRun: false }
+		});
+		project = resolveWorkspace(ctx, {}, opts.globals.config).path;
+	} else {
+		project = isAbsolute(opts.project) ? opts.project : resolve(ctx.cwd, opts.project);
+		projectConfig(ctx, project);
+		const code = await quiet.runner.spawn('bunx', ['wrangler', 'deploy', ...dryRun], {
+			cwd: project
+		});
+		if (code !== 0) {
+			throw new DranglerError('wrangler', `wrangler could not build ${project}`);
+		}
+	}
+
+	const configPath = projectConfig(ctx, project);
+	const config = parseWranglerConfig(ctx.files.readText(configPath)) as Record<string, unknown>;
+	const shipped: Record<string, unknown> = { ...config };
+	// build-time keys, which mean nothing once the modules are built
+	for (const key of ['$schema', 'alias', 'rules', 'build', 'minify', 'no_bundle']) {
+		delete shipped[key];
+	}
+
+	const main = config['main'];
+	if (typeof main === 'string') {
+		const stem = basename(main).replace(/\.[a-z]+$/, '');
+		const built = [basename(main), `${stem}.js`].find((n) => ctx.files.exists(join(out, n)));
+		if (built === undefined) {
+			throw new DranglerError(
+				'bastion',
+				`the build of ${main} left no entry module in ${out}`
+			);
+		}
+		shipped['main'] = built;
+	}
+
+	const assets = config['assets'] as { directory?: string } | undefined;
+	const tail: string[] = [];
+	if (assets?.directory !== undefined) {
+		const from = resolve(dirname(configPath), assets.directory);
+		shipped['assets'] = { ...assets, directory: basename(from) };
+		tail.push('-C', dirname(from), basename(from));
+	}
+	ctx.files.writeText(join(out, 'wrangler.jsonc'), JSON.stringify(shipped, null, '\t'));
+
+	const archive = join(work, 'bundle.tar.gz');
+	const packed = await ctx.runner.run('tar', ['-czf', archive, '-C', out, '.', ...tail], {
+		timeoutMs: SSH_TIMEOUT_MS
+	});
+	if (packed.code !== 0) {
+		throw new DranglerError('bastion', `tar could not pack the build: ${packed.stderr.trim()}`);
+	}
+	return { archive, project };
+}
+
+/** puts the archive in a private file the server names, for the one call that reads it */
+async function withUpload(
 	ctx: Context,
 	target: SshTarget,
-	vars: string,
-	use: (file: string) => Promise<unknown>
+	archive: string,
+	use: (path: string) => Promise<unknown>
 ): Promise<void> {
-	// over stdin, so a value is in no argument list, here or on the server
+	const bytes = ctx.files.readBytes(archive);
+	const size = `${(bytes.length / 1024 / 1024).toFixed(1)} MiB`;
 	const out = await remote(
 		ctx,
 		target,
-		`umask 077; f=$(mktemp /tmp/drangler-XXXXXXXXXX) && cat > "$f" && printf '%s' "$f"`,
-		{ input: vars }
+		`umask 077; f=$(mktemp /tmp/drangler-XXXXXXXXXX) && mv "$f" "$f.tar.gz" && cat > "$f.tar.gz" && printf '%s' "$f.tar.gz"`,
+		{ shown: `upload the bundle (${size})`, input: bytes }
 	);
-	const file = out.trim();
-	if (!/^\/tmp\/drangler-[A-Za-z0-9]+$/.test(file)) {
-		throw new DranglerError('bastion', 'the server did not create a private vars file');
+	const path = out.trim();
+	if (!UPLOADED.test(path)) {
+		throw new DranglerError('bastion', 'the server did not create a private upload file');
 	}
 	try {
-		await use(file);
+		await use(path);
 	} finally {
-		await remote(ctx, target, `rm -f '${file}'`);
+		await remote(ctx, target, `rm -f '${path}'`);
 	}
-}
-
-interface TenantConfig {
-	sites?: { host?: string; bindings?: Record<string, string> }[];
-}
-
-/**
- * Binds any default var the site lacks, never replacing one that is set.
- *
- * Through `config get` and `config set` on the whole `tenants` key: every released bastion has them,
- * 1.0.1 has no `--vars-file`, and `config set` cannot address into a list, nor read stdin. So the
- * block is an argument on the server for the length of one command. It holds nothing a local user
- * cannot already read: bastion writes `bastion.yml` with default permissions and keeps secrets out
- * of it. The values are never printed or logged here.
- */
-async function ensureVars(
-	ctx: Context,
-	target: SshTarget,
-	bastion: string,
-	site: string
-): Promise<void> {
-	const read = await remote(ctx, target, `${bastion} config get tenants`);
-	const { value } = JSON.parse(read) as { value?: TenantConfig[] };
-	const found = (value ?? []).flatMap((t) => t.sites ?? []).find((s) => s.host === site);
-	if (found === undefined) {
-		throw new DranglerError('bastion', `the server's config has no site ${site} to bind to`);
-	}
-	const missing = Object.keys(BASTION_VARS).filter((k) => found.bindings?.[k] === undefined);
-	if (missing.length === 0) return;
-	found.bindings = { ...BASTION_VARS, ...found.bindings };
-	ctx.io.err(`binding ${missing.join(', ')} for ${site}`);
-	// read from stdin by the server's shell; a shell never re-reads what `$(cat)` expands to
-	await remote(ctx, target, `${bastion} config set tenants "$(cat)"`, {
-		input: JSON.stringify(value)
-	});
 }
 
 /**
  * Adds a site to a bastion server, or deploys a new version to one it already serves.
  *
- * Everything on the server is bastion's own CLI over ssh, so drangler holds no credential for the
- * box and reimplements none of its delivery.
+ * The project is built on this machine and everything on the server is bastion's own CLI over ssh,
+ * so drangler holds no credential for the box and the box needs no wrangler. Vars and bindings come
+ * from the project's `wrangler.jsonc`; secrets are bastion's, set on the server.
  */
 export async function runBastionDeploy(
 	ctx: Context,
@@ -199,30 +227,39 @@ export async function runBastionDeploy(
 		throw new UsageError('--on <user@server> names the machine bastion runs on');
 	}
 	const target = parseTarget(opts.on, '/', opts.identity);
-	for (const [flag, value] of [
-		['--tenant', opts.tenant],
-		['--bastion-config', opts.bastionConfig]
-	] as const) {
-		if (value !== undefined && !(flag === '--tenant' ? NAME : URL_OR_PATH).test(value)) {
-			throw new UsageError(`${flag} ${value} is not a plain name or path`);
-		}
+	if (opts.tenant !== undefined && !NAME.test(opts.tenant)) {
+		throw new UsageError(`--tenant ${opts.tenant} is not a plain name`);
 	}
-	if (opts.bundle !== undefined && !URL_OR_PATH.test(opts.bundle)) {
-		throw new UsageError('--bundle takes an https URL or an absolute path on the server');
+	for (const [flag, value] of [
+		['--bastion-config', opts.bastionConfig],
+		['--bundle', opts.bundle]
+	] as const) {
+		if (value !== undefined && !URL_OR_PATH.test(value)) {
+			throw new UsageError(`${flag} takes an https URL or an absolute path on the server`);
+		}
 	}
 	if (opts.checksum !== undefined && !/^(sha256:)?[0-9a-f]{64}$/.test(opts.checksum)) {
 		throw new UsageError('--checksum takes a sha256 digest');
 	}
-	const vars = varsJson(ctx, opts.vars);
+	if (opts.bundle !== undefined && opts.project !== undefined) {
+		throw new UsageError('--bundle and --project each say what to deploy; pass one');
+	}
 	const bastion = `bastion --json${opts.bastionConfig === undefined ? '' : ` --config '${opts.bastionConfig}'`}`;
+	// only the drupflare worker sets the boot header its probe profile looks for
+	const probe =
+		opts.project === undefined && opts.bundle === undefined ? ' --probe drupflare' : '';
 
 	if (opts.globals.dryRun) {
-		const bundle = opts.bundle ?? '<box bundle of the latest worker release>';
+		const bundle = opts.bundle ?? '<the archive built here and uploaded>';
 		const plan = [
+			...(opts.bundle === undefined
+				? [`build ${opts.project ?? 'the drupflare workspace'} with wrangler`]
+				: []),
+			'bastion --version',
 			`${bastion} site list`,
-			`new site: ${bastion} site add '${site}' --tenant '${opts.tenant ?? '<name>'}' --bundle '${bundle}' --probe drupflare`,
+			`new site: ${bastion} site add '${site}' --tenant '${opts.tenant ?? '<name>'}' --bundle '${bundle}'${probe}`,
 			`existing site: ${bastion} deploy '${site}' '${bundle}'`,
-			`${bastion} reload`
+			`${bastion} reload --if-running`
 		];
 		emit(ctx.io, opts.globals.json, { site, server: destination(target), plan }, () => plan);
 		return;
@@ -231,8 +268,9 @@ export async function runBastionDeploy(
 		throw new UsageError('this changes a live server; add --yes, or --dry-run to see the plan');
 	}
 
+	await requireBastion(ctx, target);
 	const listed = JSON.parse(await remote(ctx, target, `${bastion} site list`)) as {
-		sites?: { host?: string }[];
+		sites?: { host?: string; tenant?: string }[];
 	};
 	const exists = (listed.sites ?? []).some((s) => s.host === site);
 	if (!exists && opts.tenant === undefined) {
@@ -240,55 +278,46 @@ export async function runBastionDeploy(
 			`${site} is not on that server yet, so --tenant <name> says whose it is`
 		);
 	}
-
-	// asked before anything is written; a command line is readable by others on a shared server,
-	// so a user's own vars only ever travel in a private file
-	if (!exists && opts.vars !== undefined) {
-		const help = await remote(ctx, target, `${bastion} site add --help`);
-		if (!help.includes('--vars-file')) {
-			throw new UsageError(
-				'the bastion on that server has no --vars-file, so --vars would have to go on a command line other users can read; upgrade bastion or leave --vars out'
-			);
-		}
-	}
-
-	const release =
-		opts.bundle === undefined
-			? await latestBundle(ctx, opts.globals.timeoutMs)
-			: { bundle: opts.bundle, checksum: opts.checksum ?? null };
-	const sum = opts.checksum ?? release.checksum;
-	const checksum = sum === null || sum === undefined ? '' : ` --checksum '${sum}'`;
-
-	const add =
-		`${bastion} site add '${site}' --tenant '${opts.tenant}' --bundle '${release.bundle}'` +
-		` --probe drupflare${checksum}`;
-	if (exists) {
-		await remote(ctx, target, `${bastion} deploy '${site}' '${release.bundle}'${checksum}`);
-	} else if (opts.vars === undefined) {
-		await remote(ctx, target, add);
-	} else {
-		await withVarsFile(ctx, target, vars, (file) =>
-			remote(ctx, target, `${add} --vars-file '${file}'`)
+	const taken = exists ? undefined : listed.sites?.find((s) => s.tenant === opts.tenant);
+	if (taken !== undefined) {
+		throw new UsageError(
+			`tenant ${opts.tenant} already has ${taken.host}, and bastion serves only a tenant's ` +
+				'first site; add another tenant on the server and pass it as --tenant'
 		);
 	}
-	// after a deploy too, so a site a half-finished run left without them is repaired
-	await ensureVars(ctx, target, bastion, site);
-	// a bastion that was never started has nothing to reload, and the config is already written
-	let running = true;
-	try {
-		await remote(ctx, target, `${bastion} reload`);
-	} catch (e) {
-		if (!(e instanceof DranglerError && e.message.includes('bastion is not running'))) throw e;
-		running = false;
+
+	const checksum = opts.checksum === undefined ? '' : ` --checksum '${opts.checksum}'`;
+	const ship = (bundle: string) =>
+		remote(
+			ctx,
+			target,
+			exists
+				? `${bastion} deploy '${site}' '${bundle}'${checksum}`
+				: `${bastion} site add '${site}' --tenant '${opts.tenant}' --bundle '${bundle}'${probe}${checksum}`
+		);
+
+	let source = opts.bundle ?? '';
+	if (opts.bundle !== undefined) await ship(opts.bundle);
+	else {
+		const built = await buildBundle(ctx, site, opts);
+		source = built.project;
+		await withUpload(ctx, target, built.archive, ship);
 	}
+
+	const reloaded = JSON.parse(await remote(ctx, target, `${bastion} reload --if-running`)) as {
+		changed?: string[];
+		applied?: string[] | null;
+	};
+	// something changed and nothing took it up: bastion is not running
+	const running = (reloaded.changed ?? []).length === 0 || (reloaded.applied ?? []).length > 0;
 
 	const then = exists ? `drangler status ${site}` : `drangler site claim ${site}`;
 	const report = {
 		site,
 		server: destination(target),
 		action: exists ? 'deployed' : 'added',
+		from: source,
 		running,
-		bundle: release.bundle,
 		next: running ? then : `bastion up on ${destination(target)}, then ${then}`
 	};
 	emit(ctx.io, opts.globals.json, report, () =>
@@ -296,7 +325,7 @@ export async function runBastionDeploy(
 			['site', report.site],
 			['server', report.server],
 			['action', report.action],
-			['bundle', report.bundle],
+			['from', report.from],
 			['next', report.next]
 		])
 	);

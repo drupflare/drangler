@@ -1034,11 +1034,14 @@ export function buildProgram(ctx: Context): Command {
 		.option('--identity <key>', 'the ssh private key')
 		.option('--tenant <name>', 'the bastion tenant; required for a new site')
 		.option(
-			'--bundle <url-or-path>',
-			"an https URL, or a path on the server; the latest release's box bundle by default"
+			'--project <dir>',
+			'a Worker project with a wrangler.jsonc; the drupflare workspace by default'
 		)
-		.option('--checksum <sha256>', 'the digest the download must hash to')
-		.option('--vars <file>', 'a local JSON object of extra vars for a new site')
+		.option(
+			'--bundle <url-or-path>',
+			'a prebuilt bundle on the server or at an https URL, instead of building'
+		)
+		.option('--checksum <sha256>', 'the digest a --bundle download must hash to')
 		.option(
 			'--bastion-config <path>',
 			"the server's bastion.yml, when it is not found by default"

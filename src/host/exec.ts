@@ -14,7 +14,7 @@ export interface RunOptions {
 	env?: NodeJS.ProcessEnv;
 	timeoutMs?: number;
 	/** written to the child's stdin, for a value that must not appear in an argument list; `run` only */
-	input?: string;
+	input?: string | Uint8Array;
 	/** SIGTERM the child when this aborts, then SIGKILL it after a grace period; `spawn` only */
 	signal?: AbortSignal;
 }
@@ -139,7 +139,7 @@ export interface RecordedCall {
 	/** which seam it came through, so a spec can assert step ORDER across both */
 	mode: 'run' | 'spawn';
 	cwd?: string;
-	input?: string;
+	input?: string | Uint8Array;
 }
 
 export interface ScriptedRunner extends CommandRunner {
@@ -161,7 +161,7 @@ export function scriptedRunner(
 		file: string,
 		args: readonly string[],
 		cwd?: string,
-		input?: string
+		input?: string | Uint8Array
 	): CommandResult => {
 		calls.push({
 			file,
