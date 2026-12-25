@@ -363,13 +363,13 @@ export const LEVERS: readonly Lever[] = [
 		unset: 'a stored page keeps the tags Drupal emitted',
 		state: (value) =>
 			value === '1'
-				? 'on; needs `bun run assets:agg` to have written assets/agg/'
+				? "on; needs the checkout's `assets:agg` or `assets:drupal:agg` script to have written assets/agg/"
 				: `off; only \`1\` turns it on, and this says \`${value}\``
 	},
 	{
 		name: 'SWEEP',
 		describe: 'enumerate the addressable space and queue what has no stored page',
-		unset: 'coverage stays demand-driven, so the first visitor to a URL waits for its render',
+		unset: 'on, which is the default',
 		state: (value) => (value === '0' ? 'off; `0` is the one value that switches it off' : 'on')
 	},
 	{

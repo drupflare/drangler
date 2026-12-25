@@ -694,7 +694,8 @@ describe('readLevers', () => {
 		const read = levers({});
 		expect(read['FILES_PUBLIC_URL']?.value).toBeNull();
 		expect(read['FILES_PUBLIC_URL']?.state).toContain('one Worker request each');
-		expect(read['SWEEP']?.state).toContain('demand-driven');
+		// the worker's sweepEnabled() is true when SWEEP is unset
+		expect(read['SWEEP']?.state).toContain('on, which is the default');
 	});
 
 	/**
