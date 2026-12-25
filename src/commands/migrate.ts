@@ -41,7 +41,13 @@ import {
 	type CopyEntry,
 	type CopyPlan
 } from '../workspace/copy';
-import { assertUsable, readState, resolveWorkspace, WORKER_PACKAGE } from '../workspace/layout';
+import {
+	assertUsable,
+	packScript,
+	readState,
+	resolveWorkspace,
+	WORKER_PACKAGE
+} from '../workspace/layout';
 
 export interface SurveyOptions {
 	/** re-run only the steps that have neither a value nor a recorded error */
@@ -543,9 +549,10 @@ export async function runInstallCommand(ctx: Context, opts: InstallOptions): Pro
 		);
 	}
 	const plan = planCopy(ctx.files, entries);
+	const sql = packScript(ctx.files, location.path, 'sql');
 	if (opts.globals.dryRun) {
 		emit(ctx.io, opts.globals.json, { workspace: location.path, plan, applied: null }, () =>
-			renderInstall(location.path, plan, null)
+			renderInstall(location.path, plan, null, sql)
 		);
 		return;
 	}
@@ -619,29 +626,30 @@ export async function runInstallCommand(ctx: Context, opts: InstallOptions): Pro
 	}
 	// not conditioned on --db: an --asset can land a database too, and a silently ignored flag is worse
 	if (opts.repack === true) {
-		ctx.io.out(`${location.path}$ bun run assets:sql`);
-		const code = await ctx.runner.spawn('bun', ['run', 'assets:sql'], {
+		ctx.io.out(`${location.path}$ bun run ${sql}`);
+		const code = await ctx.runner.spawn('bun', ['run', sql], {
 			cwd: location.path,
 			timeoutMs: 30 * 60_000
 		});
 		if (code !== 0) {
 			throw new DranglerError(
 				'repack',
-				`bun run assets:sql exited ${code}; the database is installed and the chunks the ` +
+				`bun run ${sql} exited ${code}; the database is installed and the chunks the ` +
 					`worker replays are stale. The backup is at ${result.backupDir ?? '(none taken)'}`
 			);
 		}
 	}
 
 	emit(ctx.io, opts.globals.json, { workspace: location.path, plan, applied: result }, () =>
-		renderInstall(location.path, plan, result)
+		renderInstall(location.path, plan, result, sql)
 	);
 }
 
 function renderInstall(
 	workspace: string,
 	plan: CopyPlan,
-	applied: ReturnType<typeof applyCopy> | null
+	applied: ReturnType<typeof applyCopy> | null,
+	sql: string
 ): string[] {
 	const lines = [
 		...kv([
@@ -673,7 +681,7 @@ function renderInstall(
 		lines.push(
 			'',
 			'the database is in place and the chunks the worker replays are not; regenerate them:',
-			`  cd ${workspace} && bun run assets:sql`
+			`  cd ${workspace} && bun run ${sql}`
 		);
 	}
 	return lines;

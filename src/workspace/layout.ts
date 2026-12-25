@@ -41,6 +41,24 @@ export function isWorkerCheckout(files: FileHost, dir: string): boolean {
 }
 
 /**
+ * What this checkout calls one of the Drupal pack scripts.
+ *
+ * The worker moved them under `assets:drupal:` and kept no alias, and a release from before that,
+ * which is what a new user clones, still has `assets:`.
+ */
+export function packScript(files: FileHost, workspace: string, step: string): string {
+	const renamed = `assets:drupal:${step}`;
+	try {
+		const pkg = files.readText(inWorkspace(workspace, 'package.json'));
+		const { scripts } = JSON.parse(pkg) as { scripts?: Record<string, unknown> };
+		if (scripts?.[renamed] !== undefined) return renamed;
+	} catch {
+		// an unreadable checkout is reported by its own check
+	}
+	return `assets:${step}`;
+}
+
+/**
  * Picks the workspace: the flag, the environment, either config file, the working directory, the
  * default.
  *

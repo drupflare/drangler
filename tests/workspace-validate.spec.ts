@@ -117,7 +117,7 @@ describe('validateWorkspace', () => {
 		const report = await validateWorkspace(ctx, WORKSPACE, { only: ['artifacts'] });
 		const check = byId(report.checks, 'artifacts');
 		expect(check.ok).toBe(false);
-		expect(check.detail).toContain('assets/driver.json <- bun run assets:driver');
+		expect(check.detail).toContain('assets/driver.json <- bun run assets:drupal:driver');
 		expect(check.detail).toContain('.interp/php8.5.wasm <- bun run build:wasm');
 		expect(check.fix).toBe(`cd ${WORKSPACE} && bun run hydrate`);
 	});
@@ -196,6 +196,27 @@ describe('validateWorkspace', () => {
 		const call = (ctx.runner as ReturnType<typeof runner>).calls[0]!;
 		expect([call.file, ...call.args].join(' ')).toBe(SCRUB);
 		expect(call.cwd).toBe(WORKSPACE);
+	});
+
+	/** the worker renamed its pack scripts and kept no alias; releases still carry the old names */
+	it('runs whichever name the checkout gives its pack scrubber', async () => {
+		const scripts = {
+			'assets:drupal:scrub:check': 'bun scripts/pack/scrub-secrets.ts --check'
+		};
+		const renamed = await validateWorkspace(
+			green(
+				{
+					[`${WORKSPACE}/package.json`]: JSON.stringify({
+						name: '@drupflare/worker',
+						scripts
+					})
+				},
+				{ 'bun run assets:drupal:scrub:check': { code: 0, stdout: 'clean', stderr: '' } }
+			),
+			WORKSPACE,
+			{ only: ['scrub'] }
+		);
+		expect(byId(renamed.checks, 'scrub')).toMatchObject({ ran: true, ok: true });
 	});
 
 	it('reads exit 1 as a shipped secret and exit 2 as a check that could not run', async () => {

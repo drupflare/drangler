@@ -7,7 +7,7 @@ import {
 	parseWranglerTotalBytes,
 	SIZE_CEILING
 } from './bundle';
-import { isWorkerCheckout, readState, WORKER_PACKAGE } from './layout';
+import { isWorkerCheckout, packScript, readState, WORKER_PACKAGE } from './layout';
 
 export type CheckId = 'workspace' | 'artifacts' | 'config' | 'scrub' | 'bundle';
 
@@ -215,7 +215,8 @@ function checkWranglerConfig(ctx: Context, workspace: string, config: string): V
  * Exit 2 means the script found no pack to look at, which is a check that could NOT be made.
  */
 async function checkScrub(ctx: Context, workspace: string): Promise<ValidationCheck> {
-	const result = await ctx.runner.run('bun', ['run', 'assets:scrub:check'], {
+	const check = packScript(ctx.files, workspace, 'scrub:check');
+	const result = await ctx.runner.run('bun', ['run', check], {
 		cwd: workspace,
 		timeoutMs: 5 * 60_000
 	});
@@ -225,7 +226,7 @@ async function checkScrub(ctx: Context, workspace: string): Promise<ValidationCh
 			ran: true,
 			ok: true,
 			title: 'the per-file pack carries no seeded secret',
-			detail: 'bun run assets:scrub:check found nothing to rewrite',
+			detail: `bun run ${check} found nothing to rewrite`,
 			fix: null
 		};
 	}
@@ -238,7 +239,7 @@ async function checkScrub(ctx: Context, workspace: string): Promise<ValidationCh
 			detail:
 				'Workers assets are served publicly, so every site deployed from this pack would ' +
 				`share it:\n${(result.stdout || result.stderr).trim()}`,
-			fix: `cd ${workspace} && bun run assets:scrub`
+			fix: `cd ${workspace} && bun run ${packScript(ctx.files, workspace, 'scrub')}`
 		};
 	}
 	return {
@@ -246,7 +247,7 @@ async function checkScrub(ctx: Context, workspace: string): Promise<ValidationCh
 		ran: false,
 		ok: false,
 		title: 'the pack scrubber could not run',
-		detail: `bun run assets:scrub:check exited ${result.code}: ${(result.stderr || result.stdout).trim()}`,
+		detail: `bun run ${check} exited ${result.code}: ${(result.stderr || result.stdout).trim()}`,
 		fix: `cd ${workspace} && ${HYDRATE_COMMAND}`
 	};
 }
