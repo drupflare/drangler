@@ -2,9 +2,13 @@
 	"$schema": "https://typedoc.org/schema.json",
 	"entryPointStrategy": "expand",
 	"entryPoints": ["src"],
-	"out": "typedoc",
+	"out": "typedoc/api",
+	"navigationLinks": {
+		"Guides": "https://cli.drupflare.com/",
+		"GitHub": "https://github.com/drupflare/drangler"
+	},
 	"name": "drupflare/drangler",
-	"readme": "README.md",
+	"readme": "none",
 	"includeVersion": true,
 	"excludeInternal": true,
 	"excludePrivate": true,

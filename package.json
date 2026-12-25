@@ -41,11 +41,11 @@
 		"prettier": "prettier --write .",
 		"prettier:check": "prettier --check .",
 		"prepare": "husky",
-		"docs:build": "typedoc",
+		"docs:build": "typedoc && bun scripts/docs/site.ts",
 		"docs:serve": "typedoc --watch"
 	},
 	"dependencies": {
-		"@drupflare/workforce": "^0.3.0",
+		"@drupflare/workforce": "^0.3.1",
 		"@napi-rs/keyring": "^2.1.0",
 		"commander": "^15.0.0"
 	},
@@ -55,9 +55,12 @@
 		"@vitest/coverage-v8": "^4.1.0",
 		"husky": "^9.1.7",
 		"lint-staged": "^17.3.0",
+		"marked": "^18.0.14",
+		"marked-gfm-heading-id": "^4.1.4",
 		"prettier": "^3.9.6",
 		"prettier-plugin-organize-imports": "^4.3.0",
 		"prettier-plugin-sh": "^0.20.0",
+		"shiki": "^4.4.3",
 		"typedoc": "^0.28.20",
 		"typescript": "^5.9.3",
 		"vitest": "^4.1.0",

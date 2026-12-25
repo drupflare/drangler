@@ -26,6 +26,6 @@ if git diff --cached --quiet; then
 	exit 0
 fi
 
-git commit -m "Update TypeDoc ($1)"
+git commit -m "Update Documentation ($1)"
 # the branch was built on origin/gh-pages, so this fast-forwards and never needs -f
 git push origin gh-pages
