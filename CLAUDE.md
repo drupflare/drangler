@@ -356,9 +356,14 @@ owed, so both exit 0.
 report's own structure, and pattern-matching a message is the thing the error-code table exists to
 avoid. A spec drives a deliberately reworded `skipped` to hold that line.
 
-**Neither `reconcile --run` nor `sweep --run` takes `--yes`**, unlike every other live writer here.
-Both drive exactly what the site's alarm chain drives unattended, so a consent gate would stop an
-operator getting a fix sooner without stopping the write.
+**Every command that changes something live is confirmed, `reconcile --run` and `sweep --run`
+included.** Gregory 2026-12-25, replacing the earlier exception for those two. `src/consent.ts` is
+the gate, called from the action in `program.ts` so that `preview`, `dev` and `site upgrade` can
+reuse the command functions without being asked twice: `--yes` passes, a terminal is asked, a
+script is refused, and a loopback `wrangler dev` site is exempt. `confirmChange` lets a dry run
+through, so use `approveChange` for a command that has no dry run of its own. A new command that
+writes to anything live gets one of the two and a row in `tests/consent.spec.ts`. The `cf` writers,
+`deploy` and `modify activate` / `drop` once ignored `--dry-run` and did the thing anyway.
 
 ## A refusal and a no-op must not render the same
 
@@ -581,6 +586,10 @@ changes what visitors get needs `--yes` as well. The third group is the dashboar
 login minted, and the dashboard decides what that key may do. They hold no owner token. A write needs
 `--yes`, and `sites push` also prints its route first. Everything else is unchanged:
 
+- **`bastion deploy` writes to the user's own server over ssh**, only through bastion's own CLI. It
+  needs `--yes`, sends each step once (no retry: a `site add` that ran must not run twice) and
+  validates everything that becomes remote command text. A bundle carries no `wrangler.jsonc`, so a
+  new site gets `BASTION_VARS` in a vars file or it answers 503 `pack not reachable`.
 - **`heal` can fix exactly one thing**, and it is clearing a quarantine through `/health?clear=1`. A
   rollback stays on the site: `shouldRollback()` refuses far more often than it agrees and names its
   reason every time, so a `--force-rollback` would be a flag whose only job is defeating a guard.
