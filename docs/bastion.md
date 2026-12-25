@@ -6,14 +6,14 @@ server runs [bastion](https://github.com/drupflare/bastion).
 ## What bastion Is
 
 bastion turns a bare Linux host into a hardened operating environment for self-hosted workerd. It
-runs each tenant's sites in its own workerd process, with CPU and memory limits enforced through
-cgroups. It runs one workerd process per tenant behind a single front door. bastion manages the
-host. The site's content and its database belong to the CMS that runs there.
+runs one workerd process per tenant behind a single front door, with CPU and memory limits
+enforced through cgroups. bastion manages the host. The site's content and its database belong to
+the CMS that runs there.
 
 ## Manage a Site With drangler
 
-A site that bastion has claimed answers the owner routes, the same as a Cloudflare-hosted site. Give
-drangler the site's origin with `--site`, and the owner token that bastion issued for it.
+A claimed site on bastion answers the owner routes, the same as a Cloudflare-hosted site. Give
+drangler the site's origin with `--site`, and the owner token from its claim.
 
 ```sh
 export DRUPFLARE_OWNER_TOKEN=...
@@ -23,26 +23,26 @@ drangler heal --site https://your-host
 drangler modify status --site https://your-host
 ```
 
-The commands that work this way are `status`, `health`, `site`, `heal` and `modify`. The bastion
-manual says drangler works against a bastion site unchanged. Check which commands write in
-[Commands](commands.md#dry-runs-and-consent) before you run them against a live site.
+The commands that work this way are `status`, `health`, `site`, `heal` and `modify`. Check which
+commands write in [Commands](commands.md#dry-runs-and-consent) before you run them against a live
+site.
 
-bastion mints the owner token when the site is claimed and hands it over once. The bastion manual
-does not show that handover step, so keep the token when you receive it. drangler reads it from
-`--token`, `DRUPFLARE_OWNER_TOKEN`, the keychain, or the global config. See
+`drangler site claim` prints the owner token once, so keep it. drangler reads it from `--token`,
+`DRUPFLARE_OWNER_TOKEN`, the keychain, or the global config. See
 [Configuration](configuration.md#where-tokens-live).
 
 ## Add a Site
 
-`bastion` runs a release's **box bundle**, `drupflare-box-bundle-<version>.tar.gz`. No drupflare
-release carries one yet, the latest being v1.0.5, so until one does this command stops and says so.
-The other release archive, `drupflare-worker-<version>.tar.gz`, has no JavaScript and can't run on
-`bastion`. If you have a box bundle, pass it with `--bundle`.
+`bastion deploy` builds a Worker project on your computer and sends it to the server, where
+`bastion` reads its `wrangler.jsonc`. Without `--project`, the project is the drupflare workspace,
+so this deploys Drupal.
 
-You need a server with bastion installed, SSH access to it and DNS for your hostname pointing at
-it.
+You need a server with **bastion 1.1.0 or later**, SSH access to it and DNS for your hostname
+pointing at it. drangler checks the version and stops if it's older. The server doesn't need
+wrangler.
 
-1. On the server, set bastion up if you haven't, and create the tenant that will own the site:
+1. On the server, set bastion up if you haven't, and create the tenant that will own the site.
+   Give each site its own tenant, because bastion serves only a tenant's first site:
 
    ```sh
    bastion init
@@ -59,14 +59,16 @@ it.
    drangler bastion deploy www.example.org --on admin@server.example.com --tenant acme --dry-run
    ```
 
-3. Add the site. drangler takes the box bundle of the latest drupflare release, hands `bastion` its published
-   checksum, sets the variables the site needs and reloads bastion:
+3. Add the site. drangler builds the workspace, checks it the way `deploy` does, uploads it and
+   reloads bastion:
 
    ```sh
    drangler bastion deploy www.example.org --on admin@server.example.com --tenant acme --yes
    ```
 
-4. If bastion wasn't running yet, drangler says so. Start it on the server with `bastion up`.
+4. If bastion wasn't running yet, drangler says so. Start it on the server with `bastion up`. With
+   more than one tenant, `bastion up` asks you to choose: `--mode isolated`, or
+   `--i-understand-this-is-not-multi-tenant-safe` when every tenant is yours.
 
 5. Claim the site:
 
@@ -85,19 +87,37 @@ Run the same command again. drangler sees the site is already there and deploys 
 drangler bastion deploy www.example.org --on admin@server.example.com --yes
 ```
 
-`--bundle` takes an https URL or a path on the server when you want something other than the latest
-release, and `--checksum` pins its digest.
-
-`--vars <file>` adds variables from a JSON file when a site is first added. It needs a bastion
-whose `site add` has `--vars-file`; 1.0.1 doesn't, and drangler stops before writing anything.
-Variables end up in `bastion.yml`, which other users on the server can read, so keep secrets out of
-them and use `bastion secrets set <name> --tenant <tenant>`.
-
-To go back, use bastion on the server:
+To go back, use bastion on the server. A rollback puts back that version's code, variables and
+assets:
 
 ```sh
 bastion versions list www.example.org
 bastion rollback www.example.org
 ```
+
+## Deploy Another Worker
+
+Any Worker with a `wrangler.jsonc` works the same way, a static site included. Give its folder
+with `--project`:
+
+```sh
+drangler bastion deploy docs.example.org --on admin@server.example.com --tenant docs --project ./docs --yes
+```
+
+drangler builds it with `bunx wrangler deploy --dry-run`, so run the project's own build first if
+it has one, as Nuxt does. Cron triggers don't run on bastion, and it names any binding it can't
+provide. As on Cloudflare, files listed in the assets folder's `.assetsignore` aren't published.
+
+## Variables and Secrets
+
+Variables come from the `vars` block in `wrangler.jsonc`. They end up in `bastion.yml`, which other
+users on the server can read. Keep secrets out of it and set them on the server:
+
+```sh
+bastion secrets set SMTP_PASSWORD --tenant acme --value ...
+```
+
+`--bundle` sends a bundle that's already on the server, or at an https URL, in place of building
+one. `--checksum` pins its digest.
 
 Run `bastion manual <topic>` on the server for the full reference.

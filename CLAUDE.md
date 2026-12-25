@@ -588,8 +588,12 @@ login minted, and the dashboard decides what that key may do. They hold no owner
 
 - **`bastion deploy` writes to the user's own server over ssh**, only through bastion's own CLI. It
   needs `--yes`, sends each step once (no retry: a `site add` that ran must not run twice) and
-  validates everything that becomes remote command text. A bundle carries no `wrangler.jsonc`, so a
-  new site gets `BASTION_VARS` in a vars file or it answers 503 `pack not reachable`.
+  validates everything that becomes remote command text. The project is built HERE and shipped as
+  one archive of modules, assets and a `wrangler.jsonc`, so bastion 1.1.0 reads vars and bindings
+  from it and the box needs no wrangler. Older bastion is refused before anything is built: 1.0.1
+  installed no assets and its `deploy` changed nothing that was served. bastion runs only a
+  tenant's first site, so a new site on a taken tenant is refused. The worker's release
+  archive is a hydrate payload with no JavaScript; bastion records it and cannot start it.
 - **`heal` can fix exactly one thing**, and it is clearing a quarantine through `/health?clear=1`. A
   rollback stays on the site: `shouldRollback()` refuses far more often than it agrees and names its
   reason every time, so a `--force-rollback` would be a flag whose only job is defeating a guard.
