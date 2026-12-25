@@ -97,6 +97,7 @@ export const CODES: Record<string, { exit: number; retryable: boolean; next: str
 	sweep: { exit: EXIT.FAILED, retryable: true, next: null },
 	audit: { exit: EXIT.FAILED, retryable: false, next: null },
 	git: { exit: EXIT.FAILED, retryable: false, next: null },
+	bastion: { exit: EXIT.FAILED, retryable: false, next: null },
 	guard: { exit: EXIT.FAILED, retryable: false, next: null },
 	'export-unauthorized': { exit: EXIT.FAILED, retryable: false, next: 'drangler recover-token' },
 	'export-missing': { exit: EXIT.FAILED, retryable: false, next: 'drangler update' },

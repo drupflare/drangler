@@ -13,6 +13,8 @@ export interface RunOptions {
 	cwd?: string;
 	env?: NodeJS.ProcessEnv;
 	timeoutMs?: number;
+	/** written to the child's stdin, for a value that must not appear in an argument list; `run` only */
+	input?: string;
 	/** SIGTERM the child when this aborts, then SIGKILL it after a grace period; `spawn` only */
 	signal?: AbortSignal;
 }
@@ -100,7 +102,7 @@ export function nodeRunner(): CommandRunner {
 		},
 		run(file, args, opts = {}) {
 			return new Promise((resolve) => {
-				execFile(
+				const child = execFile(
 					file,
 					[...args],
 					{
@@ -120,6 +122,11 @@ export function nodeRunner(): CommandRunner {
 						resolve({ code, stdout: String(stdout), stderr: String(stderr) });
 					}
 				);
+				if (opts.input !== undefined) {
+					// a child that exits early closes the pipe, and its exit code is the answer
+					child.stdin?.on('error', () => {});
+					child.stdin?.end(opts.input);
+				}
 			});
 		}
 	};
@@ -132,6 +139,7 @@ export interface RecordedCall {
 	/** which seam it came through, so a spec can assert step ORDER across both */
 	mode: 'run' | 'spawn';
 	cwd?: string;
+	input?: string;
 }
 
 export interface ScriptedRunner extends CommandRunner {
@@ -152,9 +160,16 @@ export function scriptedRunner(
 		mode: 'run' | 'spawn',
 		file: string,
 		args: readonly string[],
-		cwd?: string
+		cwd?: string,
+		input?: string
 	): CommandResult => {
-		calls.push({ file, args: [...args], mode, ...(cwd === undefined ? {} : { cwd }) });
+		calls.push({
+			file,
+			args: [...args],
+			mode,
+			...(cwd === undefined ? {} : { cwd }),
+			...(input === undefined ? {} : { input })
+		});
 		const key = [file, ...args].join(' ');
 		const hit = script[key];
 		if (hit === undefined) {
@@ -165,7 +180,7 @@ export function scriptedRunner(
 	return {
 		calls,
 		async run(file, args, opts = {}) {
-			return lookup('run', file, args, opts.cwd);
+			return lookup('run', file, args, opts.cwd, opts.input);
 		},
 		async spawn(file, args, opts = {}) {
 			return lookup('spawn', file, args, opts.cwd).code;
