@@ -317,6 +317,7 @@ describe('the parser wiring', () => {
 			'reconcile',
 			ORIGIN,
 			'--run',
+			'--yes',
 			'--token',
 			TOKEN,
 			'--json',

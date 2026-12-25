@@ -297,7 +297,7 @@ describe('what patching changed in core', () => {
 describe('the pack-rewritten core list', () => {
 	const script = resolve(
 		dirname(fileURLToPath(import.meta.url)),
-		'../../worker/scripts/patch-drupal.mjs'
+		'../../worker/scripts/drupal/patch.mjs'
 	);
 	const present = existsSync(script);
 	if (!present && process.env.REQUIRE_SIBLINGS) {
@@ -306,7 +306,9 @@ describe('the pack-rewritten core list', () => {
 
 	it.skipIf(!present)('names every core file scripts/patch-drupal.mjs rewrites', () => {
 		const source = readFileSync(script, 'utf8');
-		const rewritten = [...source.matchAll(/'(core\/[A-Za-z0-9_/.-]+)'/g)].map((m) => m[1]!);
+		// files only; the script also names directories it joins paths from
+		const files = /'(core\/[A-Za-z0-9_/.-]+\.[a-z]+)'/g;
+		const rewritten = [...source.matchAll(files)].map((m) => m[1]!);
 		expect(rewritten.length).toBeGreaterThan(0);
 		for (const path of rewritten) expect(WORKER_PATCHED_CORE).toContain(path);
 	});
@@ -381,6 +383,7 @@ const args = (extra: string[] = []) => [
 	ORIGIN,
 	'--token',
 	'tok',
+	'--yes',
 	...extra
 ];
 

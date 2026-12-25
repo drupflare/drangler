@@ -187,7 +187,7 @@ describe('an update to a deployed worker', () => {
 
 	it('deploys under the named worker after moving the checkout', async () => {
 		const ctx = deployCtx(['my-site', 'something-else']);
-		expect(await run(ctx, ['update', 'my-site'])).toBe(EXIT.OK);
+		expect(await run(ctx, ['update', 'my-site', '--yes'])).toBe(EXIT.OK);
 		expect(lines(ctx.runner)).toContain(
 			'bunx wrangler deploy -c wrangler.jsonc --name my-site'
 		);
@@ -199,7 +199,7 @@ describe('an update to a deployed worker', () => {
 	 */
 	it('refuses a name the account does not have, and touches the checkout', async () => {
 		const ctx = deployCtx(['something-else']);
-		expect(await run(ctx, ['update', 'my-sight'])).toBe(EXIT.USAGE);
+		expect(await run(ctx, ['update', 'my-sight', '--yes'])).toBe(EXIT.USAGE);
 		expect(ctx.io.stderr.join('\n')).toMatch(/nothing to update/);
 		// checked BEFORE the fetch, so a refusal never leaves the tree on an undeployed version
 		expect(lines(ctx.runner)).not.toContain(FETCH);
@@ -215,7 +215,7 @@ describe('an update to a deployed worker', () => {
 			env: { ...ENV, CLOUDFLARE_API_TOKEN: 't', CLOUDFLARE_ACCOUNT_ID: 'acct' },
 			fetch: async () => listed(['my-site'])
 		}) as TestContext & { runner: ScriptedRunner };
-		expect(await run(gated, ['update', 'my-site'])).not.toBe(EXIT.OK);
+		expect(await run(gated, ['update', 'my-site', '--yes'])).not.toBe(EXIT.OK);
 		expect(lines(gated.runner)).not.toContain(
 			'bunx wrangler deploy -c wrangler.jsonc --name my-site'
 		);

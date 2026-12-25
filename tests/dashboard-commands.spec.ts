@@ -615,7 +615,7 @@ describe('ops', () => {
 			)
 		);
 		const ctx = context(d.fetch);
-		expect(await run(ctx, ['ops', 'retry', OP])).toBe(EXIT.OK);
+		expect(await run(ctx, ['ops', 'retry', OP, '--yes'])).toBe(EXIT.OK);
 		expect(d.seen[0]?.headers['idempotency-key']).toMatch(/^[A-Za-z0-9_-]{8,128}$/);
 		expect(ctx.io.text()).toContain(OP2);
 		expect(ctx.io.text()).toContain(`retry of`);
@@ -631,7 +631,7 @@ describe('ops', () => {
 				)
 			).fetch
 		);
-		expect(await run(ctx, ['ops', 'retry', OP])).toBe(EXIT.FAILED);
+		expect(await run(ctx, ['ops', 'retry', OP, '--yes'])).toBe(EXIT.FAILED);
 		expect(ctx.io.stderr.join('\n')).toContain('Only a failed operation can be retried');
 	});
 

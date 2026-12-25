@@ -228,7 +228,15 @@ describe('the parser wiring', () => {
 	it('passes --run through and exits 0', async () => {
 		const fetch = recorder(() => ({ sweep: null, at: null, enabled: true, ran: true }));
 		const ctx = ctxFor(fetch);
-		const code = await run(ctx, ['sweep', ORIGIN, '--run', '--token', TOKEN, '--json']);
+		const code = await run(ctx, [
+			'sweep',
+			ORIGIN,
+			'--run',
+			'--yes',
+			'--token',
+			TOKEN,
+			'--json'
+		]);
 		expect(code).toBe(EXIT.OK);
 		expect(fetch.urls[0]).toContain('run=1');
 	});

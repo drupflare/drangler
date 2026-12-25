@@ -6,6 +6,7 @@ import {
 	type DranglerConfig
 } from '../config/file';
 import type { GlobalOptions } from '../config/globals';
+import { approveChange } from '../consent';
 import type { Context } from '../context';
 import { DranglerError, FindingError, UsageError } from '../errors';
 import { emit, bytes as humanBytes, kv, table } from '../format';
@@ -824,10 +825,15 @@ export async function runModifyActivate(
 	opts: ModifyActivateOptions
 ): Promise<void> {
 	const { pkg } = await resolveProject(ctx, opts);
+	const wanted = opts.previous === true ? 'previous' : rev;
+	if (opts.globals.dryRun) {
+		const would = `make revision ${wanted ?? '?'} of ${pkg.name} live`;
+		await approveChange(ctx, opts.globals, would);
+		return;
+	}
 	if (!opts.globals.yes) {
 		throw new UsageError('this changes what the site serves; pass --yes to say so on purpose');
 	}
-	const wanted = opts.previous === true ? 'previous' : rev;
 	if (wanted === undefined || wanted === '') {
 		throw new UsageError('name a revision, or use `drangler modify rollback`');
 	}
@@ -880,6 +886,10 @@ export async function runModifyRollback(ctx: Context, opts: ModifyOptions): Prom
 /** Deletes a stored revision and the blobs no surviving manifest still names. */
 export async function runModifyDrop(ctx: Context, rev: string, opts: ModifyOptions): Promise<void> {
 	const { pkg } = await resolveProject(ctx, opts);
+	if (opts.globals.dryRun) {
+		await approveChange(ctx, opts.globals, `delete revision ${rev} of ${pkg.name}`);
+		return;
+	}
 	if (!opts.globals.yes) {
 		throw new UsageError('dropping a revision cannot be undone; pass --yes');
 	}

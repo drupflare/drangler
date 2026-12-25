@@ -1,5 +1,6 @@
 import { Command, Option } from 'commander';
 import { runAudit } from './commands/audit';
+import { runBastionDeploy } from './commands/bastion';
 import { runCpu, runWhoami, runWorkers } from './commands/cf';
 import {
 	runAssets,
@@ -116,6 +117,7 @@ import {
 	runValidateCommand
 } from './commands/workspace';
 import { resolveGlobals, withVerbosity, type GlobalOptions } from './config/globals';
+import { approveChange, confirmChange, isLocalSite } from './consent';
 import type { Context } from './context';
 import { applyLink, siteRef } from './dashboard/link';
 import type { DashboardFlags } from './dashboard/session';
@@ -130,7 +132,8 @@ const DESCRIPTION =
 	'Start, maintain and migrate a drupflare site. Read-only apart from the commands that say ' +
 	'what they write: build, dev, deploy, update and migrate install write to a local workspace ' +
 	'or your own Cloudflare account; site, heal --release, modify, reconcile --run and sweep --run ' +
-	'write to a live site and each needs the owner token.';
+	'write to a live site and each needs the owner token; bastion deploy writes to your own ' +
+	'server over ssh.';
 
 /** every command that works on a local checkout takes the same three, so they are declared once */
 function withSource(command: Command): Command {
@@ -167,7 +170,7 @@ function withGlobals(program: Command): Command {
 		.option('--site-name <name>', 'the Durable Object identity inside that site')
 		.option('--profile <name>', 'which config block to read')
 		.option('--config-file <path>', 'a config file, which replaces the search')
-		.option('-y, --yes', 'consent for anything that writes to a live site')
+		.option('-y, --yes', 'confirm a change to something live without being asked')
 		.option('--dry-run', 'print the plan, execute nothing')
 		.option('--timeout <ms>', 'per-request timeout', '15000')
 		.option('--token <token>', 'site owner token; also read from DRUPFLARE_OWNER_TOKEN')
@@ -346,6 +349,12 @@ export function buildProgram(ctx: Context): Command {
 				if (opts.composer !== 'docker' && opts.composer !== 'host') {
 					throw new UsageError('--composer takes docker or host');
 				}
+				await confirmChange(
+					bound.ctx,
+					bound.globals,
+					'upload the project to the site',
+					isLocalSite(bound.globals)
+				);
 				await runProjectBuild(bound.ctx, {
 					project: opts.project,
 					composer: opts.composer,
@@ -378,6 +387,9 @@ export function buildProgram(ctx: Context): Command {
 		.option('--skip-validate', 'deploy without the gate')
 		.action(async (worker: string | undefined, opts, command) => {
 			const bound = bind(command);
+			if (worker !== undefined) {
+				await confirmChange(bound.ctx, bound.globals, `deploy to the worker ${worker}`);
+			}
 			await runUpdateCommand(bound.ctx, worker, {
 				...opts,
 				...(bound.globals.config.account.value === null
@@ -477,6 +489,8 @@ export function buildProgram(ctx: Context): Command {
 		.option('--skip-validate', 'deploy without the gate')
 		.action(async (extra: string[], opts, command) => {
 			const bound = bind(command);
+			const what = 'deploy to your Cloudflare account';
+			if (!(await approveChange(bound.ctx, bound.globals, what))) return;
 			await runDeployCommand(bound.ctx, extra ?? [], {
 				...opts,
 				...edgeOf(opts.edge, bound.ctx),
@@ -647,6 +661,12 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (target: string | undefined, opts, command) => {
 			const bound = bind(command);
+			await confirmChange(
+				bound.ctx,
+				bound.globals,
+				'claim the site and set its administrator password',
+				isLocalSite(bound.globals, target)
+			);
 			await runSiteClaim(bound.ctx, target, { ...opts, globals: bound.globals });
 		});
 
@@ -655,7 +675,7 @@ export function buildProgram(ctx: Context): Command {
 		.description('Read the Drupal update chain, and drive beats of it')
 		.option('--step', 'advance exactly one beat before reading the cursor')
 		.option('--steps <n>', 'advance at most n beats, stopping on a terminal phase')
-		.option('--snapshot <dir>', 'take an /export into this directory first')
+		.option('--snapshot <dir>', 'export the database into this directory before the first beat')
 		.option('--no-snapshot', 'state that a snapshot was declined')
 		.addHelpText(
 			'after',
@@ -669,6 +689,14 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (target: string | undefined, opts, command) => {
 			const bound = bind(command);
+			if (opts.step === true || opts.steps !== undefined) {
+				await confirmChange(
+					bound.ctx,
+					bound.globals,
+					'run database updates on the site',
+					isLocalSite(bound.globals, target)
+				);
+			}
 			await runSiteUpdb(bound.ctx, target, { ...opts, globals: bound.globals });
 		});
 
@@ -688,6 +716,12 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (target: string | undefined, opts, command) => {
 			const bound = bind(command);
+			await confirmChange(
+				bound.ctx,
+				bound.globals,
+				'purge the site cache',
+				isLocalSite(bound.globals, target)
+			);
 			await runSiteInvalidate(bound.ctx, target, { ...opts, globals: bound.globals });
 		});
 
@@ -710,11 +744,16 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (target: string | undefined, opts, command) => {
 			const bound = bind(command);
+			await confirmChange(
+				bound.ctx,
+				bound.globals,
+				opts.deploy === false
+					? 'run database updates on the site'
+					: 'deploy to the site and run its database updates'
+			);
 			await runSiteUpgrade(bound.ctx, target, { ...opts, globals: bound.globals });
 		});
 
-	// no `--yes` on --run, unlike the other live writers: it drives the same step the site's alarm
-	// chain drives unattended, so a consent gate would only stop an operator getting the fix sooner
 	program
 		.command('reconcile')
 		.argument('[target]', 'the site origin; defaults to --site or the config')
@@ -738,6 +777,14 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (target: string | undefined, opts, command) => {
 			const bound = bind(command);
+			if (opts.run === true || opts.all === true) {
+				await confirmChange(
+					bound.ctx,
+					bound.globals,
+					'apply pack updates to the site',
+					isLocalSite(bound.globals, target)
+				);
+			}
 			await runReconcile(bound.ctx, target, { ...opts, globals: bound.globals });
 		});
 
@@ -761,6 +808,14 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (target: string | undefined, opts, command) => {
 			const bound = bind(command);
+			if (opts.run === true) {
+				await confirmChange(
+					bound.ctx,
+					bound.globals,
+					'queue pages to render on the site',
+					isLocalSite(bound.globals, target)
+				);
+			}
 			await runSweep(bound.ctx, target, { ...opts, globals: bound.globals });
 		});
 
@@ -873,6 +928,11 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (target: string | undefined, opts, command) => {
 			const bound = bind(command);
+			await confirmChange(
+				bound.ctx,
+				bound.globals,
+				'replace the owner token, so the old one stops working'
+			);
 			await runRecoverToken(bound.ctx, target, { ...opts, globals: bound.globals });
 		});
 
@@ -887,6 +947,14 @@ export function buildProgram(ctx: Context): Command {
 		.option('--disconnect', 'revoke the grant at Cloudflare and clear it here')
 		.action(async (target: string | undefined, opts, command) => {
 			const bound = bind(command);
+			if (opts.disconnect === true) {
+				await confirmChange(
+					bound.ctx,
+					bound.globals,
+					'revoke the Cloudflare grant of the site',
+					isLocalSite(bound.globals, target)
+				);
+			}
 			await runSetupCloudflare(bound.ctx, target, { ...opts, globals: bound.globals });
 		});
 
@@ -911,6 +979,14 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (target: string | undefined, opts, command) => {
 			const bound = bind(command);
+			if (opts.apply === true) {
+				await confirmChange(
+					bound.ctx,
+					bound.globals,
+					'write the mail sending domain and its DNS records',
+					isLocalSite(bound.globals, target)
+				);
+			}
 			await runSetupMail(bound.ctx, target, { ...opts, globals: bound.globals });
 		});
 
@@ -937,7 +1013,39 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (target: string | undefined, opts, command) => {
 			const bound = bind(command);
+			if (opts.clear === true || opts.issuer !== undefined) {
+				await confirmChange(
+					bound.ctx,
+					bound.globals,
+					'change how people sign in to the site',
+					isLocalSite(bound.globals, target)
+				);
+			}
 			await runSetupIdentity(bound.ctx, target, { ...opts, globals: bound.globals });
+		});
+
+	const bastion = program.command('bastion').description('Sites on your own bastion server');
+
+	bastion
+		.command('deploy')
+		.argument('<host>', 'the hostname the site answers on')
+		.description('Add a site to a bastion server, or deploy a new version to it; needs --yes')
+		.option('--on <user@server>', 'the machine bastion runs on, over ssh')
+		.option('--identity <key>', 'the ssh private key')
+		.option('--tenant <name>', 'the bastion tenant; required for a new site')
+		.option(
+			'--bundle <url-or-path>',
+			"an https URL, or a path on the server; the latest release's box bundle by default"
+		)
+		.option('--checksum <sha256>', 'the digest the download must hash to')
+		.option('--vars <file>', 'a local JSON object of extra vars for a new site')
+		.option(
+			'--bastion-config <path>',
+			"the server's bastion.yml, when it is not found by default"
+		)
+		.action(async (host: string, opts, command) => {
+			const bound = bind(command);
+			await runBastionDeploy(bound.ctx, host, { ...opts, globals: bound.globals });
 		});
 
 	const domain = program
@@ -969,6 +1077,9 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (host: string, target: string | undefined, opts, command) => {
 			const bound = bind(command);
+			if (opts.local !== true) {
+				await confirmChange(bound.ctx, bound.globals, `map ${host} to the live site`);
+			}
 			await runDomainAdd(bound.ctx, host, target, { ...opts, globals: bound.globals });
 		});
 
@@ -982,6 +1093,9 @@ export function buildProgram(ctx: Context): Command {
 		.option('--config <file>', 'the wrangler config, workspace-relative')
 		.action(async (host: string, opts, command) => {
 			const bound = bind(command);
+			if (opts.local !== true) {
+				await confirmChange(bound.ctx, bound.globals, `unmap ${host} from the live site`);
+			}
 			await runDomainRemove(bound.ctx, host, { ...opts, globals: bound.globals });
 		});
 
@@ -1013,7 +1127,7 @@ export function buildProgram(ctx: Context): Command {
 			'--auto',
 			'perform only what may run unattended, stopping at the first that may not'
 		)
-		.option('--snapshot <dir>', 'take an /export into this directory first')
+		.option('--snapshot <dir>', 'state where your own snapshot is; heal takes none')
 		.option('--no-snapshot', 'state that a snapshot was declined')
 		.option('--ledger <n>', 'how many ledger rows to read')
 		.addHelpText(
@@ -1148,6 +1262,12 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (opts, command) => {
 			const bound = bind(command);
+			await confirmChange(
+				bound.ctx,
+				bound.globals,
+				'change what the site serves',
+				isLocalSite(bound.globals)
+			);
 			await runModifyUpload(bound.ctx, { ...opts, globals: bound.globals });
 		});
 
@@ -1212,6 +1332,12 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (opts, command) => {
 			const bound = bind(command);
+			await confirmChange(
+				bound.ctx,
+				bound.globals,
+				`release ${opts.tag} to the site`,
+				isLocalSite(bound.globals)
+			);
 			await runModifyRelease(bound.ctx, { ...opts, globals: bound.globals });
 		});
 
@@ -1239,6 +1365,12 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (names: string[], opts, command) => {
 			const bound = bind(command);
+			await confirmChange(
+				bound.ctx,
+				bound.globals,
+				`install ${names.join(', ')} on the site`,
+				isLocalSite(bound.globals)
+			);
 			await runModifyRequire(bound.ctx, names, {
 				...opts,
 				version: opts.constraint,
@@ -1253,6 +1385,12 @@ export function buildProgram(ctx: Context): Command {
 		.addHelpText('after', ['', 'Examples:', '  drangler modify enable mantle2'].join('\n'))
 		.action(async (names: string[], opts, command) => {
 			const bound = bind(command);
+			await confirmChange(
+				bound.ctx,
+				bound.globals,
+				`enable ${names.join(', ')} on the site`,
+				isLocalSite(bound.globals)
+			);
 			await runModifyEnable(bound.ctx, names, { ...opts, globals: bound.globals });
 		});
 
@@ -1542,6 +1680,7 @@ export function buildProgram(ctx: Context): Command {
 		.description('Start a failed operation again as a new one')
 		.action(async (id: string, opts, command) => {
 			const bound = bind(command);
+			await confirmChange(bound.ctx, bound.globals, 'run the failed operation again');
 			await runOpsRetry(bound.ctx, id, linked(bound, opts));
 		});
 
@@ -2086,6 +2225,7 @@ export function buildProgram(ctx: Context): Command {
 		const account = bound.globals.config.account.value;
 		return {
 			ctx: bound.ctx,
+			globals: bound.globals,
 			opts: {
 				...opts,
 				json: bound.globals.json,
@@ -2106,14 +2246,16 @@ export function buildProgram(ctx: Context): Command {
 		.option('--directory <dir>', 'the built Worker to upload', 'dist')
 		.option('--compatibility-date <date>', 'the compatibility date to record')
 		.action(async (worker: string, o, command) => {
-			const { ctx, opts } = withAccount(command, o);
+			const { ctx, opts, globals } = withAccount(command, o);
+			if (!(await approveChange(ctx, globals, `replace the code of ${worker}`))) return;
 			await runDeploy(ctx, worker, opts);
 		});
 	cf.command('delete')
 		.argument('<worker>', 'the worker to remove')
 		.description('Delete a Worker from the account')
 		.action(async (worker: string, _o, command) => {
-			const { ctx, opts } = withAccount(command);
+			const { ctx, opts, globals } = withAccount(command);
+			if (!(await approveChange(ctx, globals, `delete the Worker ${worker}`))) return;
 			await runDelete(ctx, worker, opts);
 		});
 	cf.command('fork')
@@ -2123,7 +2265,9 @@ export function buildProgram(ctx: Context): Command {
 		.option('--directory <dir>', 'the built Worker to upload', 'dist')
 		.option('--durable-objects <mode>', 'fresh or shared', 'fresh')
 		.action(async (source: string, destination: string, o, command) => {
-			const { ctx, opts } = withAccount(command, o);
+			const { ctx, opts, globals } = withAccount(command, o);
+			const what = `create or replace the Worker ${destination}`;
+			if (!(await approveChange(ctx, globals, what))) return;
 			await runFork(ctx, source, destination, opts);
 		});
 	cf.command('settings')
@@ -2147,7 +2291,11 @@ export function buildProgram(ctx: Context): Command {
 		.description('List, set or remove a Worker secret; values are never printed')
 		.option('--value <value>', 'the value to set, instead of being asked')
 		.action(async (worker: string, action: string, name: string | undefined, o, command) => {
-			const { ctx, opts } = withAccount(command, o);
+			const { ctx, opts, globals } = withAccount(command, o);
+			if (action === 'put' || action === 'delete') {
+				const what = `${action} the secret ${name ?? ''} on ${worker}`;
+				if (!(await approveChange(ctx, globals, what))) return;
+			}
 			await runSecret(ctx, worker, action, name, opts);
 		});
 	cf.command('assets')
@@ -2155,7 +2303,8 @@ export function buildProgram(ctx: Context): Command {
 		.description('Upload a whole asset tree; a path left out of it is deleted')
 		.option('--directory <dir>', 'the asset tree to upload', 'public')
 		.action(async (worker: string, o, command) => {
-			const { ctx, opts } = withAccount(command, o);
+			const { ctx, opts, globals } = withAccount(command, o);
+			if (!(await approveChange(ctx, globals, `replace the assets of ${worker}`))) return;
 			await runAssets(ctx, worker, opts);
 		});
 	cf.command('versions')
@@ -2170,7 +2319,9 @@ export function buildProgram(ctx: Context): Command {
 		.argument('<version>', 'the version to serve')
 		.description('Re-point a Worker at a version it already holds, creating no new version')
 		.action(async (worker: string, version: string, _o, command) => {
-			const { ctx, opts } = withAccount(command);
+			const { ctx, opts, globals } = withAccount(command);
+			const what = `make ${worker} serve version ${version}`;
+			if (!(await approveChange(ctx, globals, what))) return;
 			await runRollback(ctx, worker, version, opts);
 		});
 
@@ -2359,7 +2510,7 @@ export function buildProgram(ctx: Context): Command {
 			'any other file, with a workspace-relative destination; repeatable',
 			(value: string, all: string[] = []) => [...all, value]
 		)
-		.option('--repack', 'run `bun run assets:sql` afterwards, which is what makes --db ship')
+		.option('--repack', "run the checkout's SQL pack script afterwards, so --db ships")
 		.option(
 			'--resume',
 			'report the backup set an earlier run took rather than refusing over it'

@@ -298,7 +298,7 @@ describe('drangler dev', () => {
 describe('drangler deploy', () => {
 	it('gates on the bundle and the pack scrub before uploading anything', async () => {
 		const ctx = ctxFor(workerTree());
-		expect(await run(ctx, ['deploy'])).toBe(EXIT.OK);
+		expect(await run(ctx, ['deploy', '--yes'])).toBe(EXIT.OK);
 		expect(lines(ctx.runner)).toEqual([
 			SCRUB,
 			DRY_RUN,
@@ -308,7 +308,7 @@ describe('drangler deploy', () => {
 
 	it('refuses to deploy a pack that still ships a secret', async () => {
 		const ctx = ctxFor(workerTree(), { [SCRUB]: fail(1, 'settings.php hash_salt PRESENT') });
-		expect(await run(ctx, ['deploy'])).toBe(EXIT.FINDING);
+		expect(await run(ctx, ['deploy', '--yes'])).toBe(EXIT.FINDING);
 		expect(lines(ctx.runner)).not.toContain('bunx wrangler deploy -c wrangler.jsonc');
 		expect(ctx.io.stderr.join('\n')).toContain('served publicly');
 	});
@@ -317,7 +317,7 @@ describe('drangler deploy', () => {
 		const ctx = ctxFor(workerTree(), {
 			[DRY_RUN]: ok('Total Upload: 70.00 MiB / gzip: 20000.00 KiB')
 		});
-		expect(await run(ctx, ['deploy'])).toBe(EXIT.FINDING);
+		expect(await run(ctx, ['deploy', '--yes'])).toBe(EXIT.FINDING);
 		expect(ctx.io.stderr.join('\n')).toContain('OVER the Worker size limit');
 		expect(lines(ctx.runner)).not.toContain('bunx wrangler deploy -c wrangler.jsonc');
 	});
@@ -327,7 +327,7 @@ describe('drangler deploy', () => {
 		const ctx = ctxFor(workerTree(), {
 			[DRY_RUN]: ok('Total Upload: 13279.13 KiB / gzip: 3990.80 KiB')
 		});
-		expect(await run(ctx, ['deploy'])).toBe(EXIT.OK);
+		expect(await run(ctx, ['deploy', '--yes'])).toBe(EXIT.OK);
 		expect(lines(ctx.runner)).toContain('bunx wrangler deploy -c wrangler.jsonc');
 	});
 
@@ -343,7 +343,9 @@ describe('drangler deploy', () => {
 				'bunx wrangler deploy -c wrangler.paid.jsonc': ok('')
 			}
 		);
-		expect(await run(ctx, ['deploy', '--config', 'wrangler.paid.jsonc'])).toBe(EXIT.OK);
+		expect(await run(ctx, ['deploy', '--config', 'wrangler.paid.jsonc', '--yes'])).toBe(
+			EXIT.OK
+		);
 		expect(lines(ctx.runner)).toContain('bunx wrangler deploy -c wrangler.paid.jsonc');
 	});
 });

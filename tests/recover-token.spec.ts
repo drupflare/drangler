@@ -680,6 +680,7 @@ describe('recover-token command name', () => {
 			'--json',
 			'recover-token',
 			ORIGIN,
+			'--yes',
 			'--store',
 			'--kv-namespace',
 			NS,
@@ -701,7 +702,7 @@ describe('recover-token command name', () => {
  * `REQUIRE_SIBLINGS=1`, like `tests/modify-rev.spec.ts`.
  */
 const HERE = dirname(fileURLToPath(import.meta.url));
-const RECOVERY = resolve(HERE, '..', '..', 'worker', 'src', 'ops', 'owner-recovery.ts');
+const RECOVERY = resolve(HERE, '..', '..', 'worker', 'src', 'ops', 'owner', 'recovery.ts');
 const recoverySource = existsSync(RECOVERY) ? readFileSync(RECOVERY, 'utf8') : null;
 if (recoverySource === null && process.env.REQUIRE_SIBLINGS) {
 	throw new Error(
