@@ -158,7 +158,16 @@ describe('the commands', () => {
  * crossing. Skips without the sibling and FAILS under `REQUIRE_SIBLINGS=1`.
  */
 const HERE = dirname(fileURLToPath(import.meta.url));
-const INVENTORY = resolve(HERE, '..', '..', 'worker', 'src', 'ops', 'state-inventory.ts');
+const INVENTORY = resolve(
+	HERE,
+	'..',
+	'..',
+	'worker',
+	'src',
+	'ops',
+	'replica',
+	'state-inventory.ts'
+);
 const source = existsSync(INVENTORY) ? readFileSync(INVENTORY, 'utf8') : null;
 if (source === null && process.env.REQUIRE_SIBLINGS) {
 	throw new Error(

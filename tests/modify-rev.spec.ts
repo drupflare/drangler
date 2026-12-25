@@ -46,7 +46,7 @@ describe('manifestRev', () => {
  * `tests/modify-detect.spec.ts`.
  */
 const HERE = dirname(fileURLToPath(import.meta.url));
-const MODULE_REV = resolve(HERE, '..', '..', 'worker', 'src', 'ops', 'module-rev.ts');
+const MODULE_REV = resolve(HERE, '..', '..', 'worker', 'src', 'ops', 'module', 'rev.ts');
 const revSource = existsSync(MODULE_REV) ? readFileSync(MODULE_REV, 'utf8') : null;
 if (revSource === null && process.env.REQUIRE_SIBLINGS) {
 	throw new Error(
@@ -66,7 +66,8 @@ describe.skipIf(revSource === null)('the revision id tracks the worker', () => {
 		// fails this rather than being mirrored by hand into an assertion that agrees with itself
 		const literal = /`\$\{path\}(.*?)\$\{manifest\[path\]\}`/s.exec(body())?.[1];
 		expect(literal, 'the sibling no longer maps path and hash into one template').toBeDefined();
-		expect(literal).toBe('\0');
+		// the sibling's source may spell the NUL as the escape or hold the byte itself
+		expect(['\0', '\\0']).toContain(literal);
 	});
 
 	it('joins the lines with the same byte and sorts by path', () => {
