@@ -16,7 +16,8 @@ export const WORKER_REF = process.env.DRANGLER_WORKER_REF ?? DEFAULT_WORKER_REF;
  * repository answers without a credential -- and it works unchanged against a local `--source`.
  */
 export async function cloneGate(): Promise<boolean> {
-	const probe = await sh('git', ['ls-remote', '--heads', WORKER_SOURCE, WORKER_REF], {
+	// tags too, so the lanes can be pinned to a release such as v1.0.5
+	const probe = await sh('git', ['ls-remote', '--heads', '--tags', WORKER_SOURCE, WORKER_REF], {
 		timeoutMs: 120_000
 	});
 	if (probe.code === 0 && probe.stdout.trim() !== '') return false;
