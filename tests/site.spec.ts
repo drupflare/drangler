@@ -252,7 +252,7 @@ describe('site claim', () => {
 
 	it('exits nonzero from the command when the site refuses the claim', async () => {
 		const ctx = ctxFor(recorder(() => json({ ok: false, error: 'boom' }, 500)));
-		expect(await run(ctx, ['site', 'claim', ORIGIN, '--json'])).toBe(EXIT.FAILED);
+		expect(await run(ctx, ['site', 'claim', ORIGIN, '--json', '--yes'])).toBe(EXIT.FAILED);
 		expect(ctx.io.stderr.join('\n')).toContain('boom');
 	});
 
@@ -739,6 +739,43 @@ describe('site updb --steps', () => {
 		await expect(
 			runSiteUpdb(ctx, ORIGIN, { steps: 3, globals: globalsFor(ctx) })
 		).rejects.toThrow(/--snapshot <dir> or --no-snapshot/);
+	});
+
+	const chain = (exportStatus: number) =>
+		recorder((url, call) => {
+			if (url.pathname === '/export') {
+				return json({ sql: 'CREATE TABLE a (id);', done: true }, exportStatus);
+			}
+			const status = {
+				run: {
+					phase: call.method === 'POST' ? 'complete' : 'running',
+					cursorSeq: call.method === 'POST' ? 2 : 1
+				}
+			};
+			return call.method === 'POST' ? json({ updb: { ok: true }, status }) : json(status);
+		});
+
+	it('writes the snapshot it was asked for before the first beat', async () => {
+		const files = memoryFiles({});
+		const fetch = chain(200);
+		const ctx = ctxFor(fetch, files);
+		await runSiteUpdb(ctx, ORIGIN, { steps: 3, snapshot: 'safe', globals: globalsFor(ctx) });
+
+		const out = '/work/safe/updb-before-20260814T000000000Z.sql';
+		expect(files.readText(out)).toBe('CREATE TABLE a (id);');
+		const order = fetch.calls.map((c) => new URL(c.url).pathname);
+		expect(order.indexOf('/export')).toBeLessThan(order.lastIndexOf('/updb'));
+		// stdout carries the updb report alone
+		expect(ctx.io.json<UpdbReport>().beats).toBe(1);
+	});
+
+	it('runs no beat when the snapshot cannot be taken', async () => {
+		const fetch = chain(500);
+		const ctx = ctxFor(fetch);
+		await expect(
+			runSiteUpdb(ctx, ORIGIN, { step: true, snapshot: 'safe', globals: globalsFor(ctx) })
+		).rejects.toThrow(/export answered 500/);
+		expect(fetch.calls.filter((c) => c.url.includes('/updb'))).toHaveLength(1);
 	});
 
 	it('needs no snapshot decision for a single beat', async () => {

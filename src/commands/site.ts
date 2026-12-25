@@ -1,3 +1,4 @@
+import { isAbsolute, resolve } from 'node:path';
 import { globalConfigPath, type DranglerConfig } from '../config/file';
 import type { GlobalOptions } from '../config/globals';
 import type { Context } from '../context';
@@ -13,6 +14,7 @@ import {
 	type OwnerTarget
 } from '../owner';
 import { storeOwnerToken } from '../owner-token';
+import { runExportCommand } from './migrate';
 import { runDeployCommand, type RunCommandOptions } from './workspace';
 
 /** phases in which the update chain does no more work; `UPDB_PHASES` on the worker side */
@@ -265,8 +267,8 @@ export interface UpdbOptions {
 	step?: boolean;
 	/** advance at most n beats, stopping on a terminal phase or a cursor that did not move */
 	steps?: string | number;
-	/** take an /export into this directory first; a run above one beat needs a decision */
-	snapshot?: string;
+	/** export into this directory before the first beat; `false` is what `--no-snapshot` sets */
+	snapshot?: string | false;
 	/** state that a snapshot was declined; there is no default */
 	noSnapshot?: boolean;
 	globals: GlobalOptions;
@@ -324,6 +326,11 @@ export async function runSiteUpdb(
 	}
 
 	let report = await readUpdb(ctx, owner, false);
+	const pending = report.phase !== null && !TERMINAL_UPDB_PHASES.includes(report.phase);
+	if (typeof opts.snapshot === 'string' && pending) {
+		// taken before the first beat and a failure stops the run, so no update runs without it
+		await takeSnapshot(ctx, owner, opts.snapshot);
+	}
 	let stalled = false;
 	for (let beat = 0; beat < budget; beat++) {
 		if (report.phase === null || TERMINAL_UPDB_PHASES.includes(report.phase)) break;
@@ -350,6 +357,25 @@ export async function runSiteUpdb(
 			`a beat left the cursor at ${report.cursor ?? '?'}; the chain is not advancing`
 		);
 	}
+}
+
+/** the site's database, exported in chunks to a new file in `dir` */
+async function takeSnapshot(ctx: Context, owner: OwnerTarget, dir: string): Promise<void> {
+	const stamp = ctx.now().toISOString().replace(/[-:.]/g, '');
+	const out = `${isAbsolute(dir) ? dir : resolve(ctx.cwd, dir)}/updb-before-${stamp}.sql`;
+	// the report on stdout belongs to updb, so the export's goes to stderr
+	await runExportCommand(
+		{ ...ctx, io: { out: (text) => ctx.io.err(text), err: (text) => ctx.io.err(text) } },
+		{
+			url: owner.origin,
+			...(owner.site === null ? {} : { site: owner.site }),
+			token: owner.token,
+			out,
+			chunked: true,
+			// its own file, so a migration's checkpoint is left alone
+			checkpoint: `${out}.checkpoint.json`
+		}
+	);
 }
 
 /** how many beats to drive: `--steps` wins, then `--step`, then none */

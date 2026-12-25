@@ -38,8 +38,8 @@ export interface HealOptions {
 	unpin?: string;
 	/** perform only the repairs that may run unattended, stopping at the first that may not */
 	auto?: boolean;
-	/** a directory to take an /export into first; a repair nothing else undoes needs a decision */
-	snapshot?: string;
+	/** where you keep a snapshot; heal takes none, and `false` is what `--no-snapshot` sets */
+	snapshot?: string | false;
 	/** state that a snapshot was declined; there is no default */
 	noSnapshot?: boolean;
 	/** how many ledger rows to ask for; the worker caps this itself */
@@ -223,8 +223,9 @@ function askedFor(opts: HealOptions): string[] {
 }
 
 function snapshotDecision(opts: HealOptions): SnapshotDecision {
-	if (opts.snapshot !== undefined) return 'taken';
-	if (opts.noSnapshot === true) return 'declined';
+	// commander sets `snapshot` to false for --no-snapshot
+	if (typeof opts.snapshot === 'string') return 'taken';
+	if (opts.noSnapshot === true || opts.snapshot === false) return 'declined';
 	return 'undecided';
 }
 
