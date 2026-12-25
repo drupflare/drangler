@@ -65,7 +65,7 @@ add_image_field() {
 
 if [ "${FIXTURE_ROLE:-main}" = "empty" ]; then
 	# an unmapped host falls through to sites/default, which points at a database with no tables
-	cat > "$ROOT/sites/default/settings.php" <<PHP
+	cat > "$ROOT/sites/default/settings.php" << PHP
 <?php
 \$databases['default']['default'] = [
 	'driver' => 'mysql',
