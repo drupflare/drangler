@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1"
+		/>
+		<title>Preview a Copy - drangler</title>
+		<meta
+			name="description"
+			content="Make a working duplicate of a server site without changing the server."
+		/>
+		<link
+			rel="canonical"
+			href="https://cli.drupflare.com/migrate/preview.html"
+		/>
+		<meta
+			property="og:type"
+			content="website"
+		/>
+		<meta
+			property="og:site_name"
+			content="drangler"
+		/>
+		<meta
+			property="og:url"
+			content="https://cli.drupflare.com/migrate/preview.html"
+		/>
+		<meta
+			property="og:title"
+			content="Preview a Copy - drangler"
+		/>
+		<meta
+			property="og:description"
+			content="Make a working duplicate of a server site without changing the server."
+		/>
+		<style>
+			:root {
+				color-scheme: light dark;
+				--fg: #1a1510;
+				--muted: #6a5f52;
+				--bg: #fffdfa;
+				--card: #ffffff;
+				--line: #ece3d8;
+				--accent: #0f766e;
+				--accent-strong: #14b8a6;
+				--glow: color-mix(in oklab, #14b8a6 18%, transparent);
+				--code-bg: #f8f2ea;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--fg: #f3ede5;
+					--muted: #b0a494;
+					--bg: #100d09;
+					--card: #181410;
+					--line: #2c251c;
+					--accent: #5eead4;
+					--accent-strong: #2dd4bf;
+					--glow: color-mix(in oklab, #2dd4bf 22%, transparent);
+					--code-bg: #1d1812;
+				}
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				padding: 0 1.5rem 6rem;
+				background:
+					radial-gradient(60rem 30rem at 50% -10rem, var(--glow), transparent 70%),
+					var(--bg);
+				color: var(--fg);
+				font:
+					16px/1.7 ui-sans-serif,
+					system-ui,
+					-apple-system,
+					Segoe UI,
+					Roboto,
+					sans-serif;
+			}
+			.layout,
+			.site .bar,
+			footer {
+				max-width: 78rem;
+				margin: 0 auto;
+			}
+			main {
+				min-width: 0;
+				max-width: 52rem;
+			}
+			main:focus {
+				outline: none;
+			}
+			.docs-skip {
+				position: absolute;
+				left: 1rem;
+				top: -4rem;
+				z-index: 30;
+				padding: 0.5rem 1rem;
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--accent);
+			}
+			.docs-skip:focus {
+				top: 0.5rem;
+			}
+			.docs-sr {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				overflow: hidden;
+				clip-path: inset(50%);
+				white-space: nowrap;
+			}
+			:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: 2px;
+			}
+			.site {
+				margin: 0 -1.5rem 3rem;
+				padding: 0.75rem 1.5rem;
+				border-bottom: 1px solid var(--line);
+			}
+			.site .bar {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 0.25rem 1.25rem;
+			}
+			.site .brand {
+				display: flex;
+				align-items: center;
+				gap: 0.5rem;
+				margin-right: auto;
+				font-weight: 700;
+				letter-spacing: -0.01em;
+			}
+			.site .brand img {
+				width: 1.75rem;
+				height: 1.75rem;
+			}
+			.site a {
+				color: var(--muted);
+				font-size: 0.925rem;
+				text-decoration: none;
+			}
+			.site a:hover,
+			.site a[aria-current] {
+				color: var(--accent);
+			}
+			.site a.brand {
+				color: var(--fg);
+				font-size: 1.05rem;
+			}
+			.site .menu {
+				position: relative;
+			}
+			.site .menu summary {
+				color: var(--muted);
+				font-size: 0.925rem;
+				list-style: none;
+				cursor: pointer;
+			}
+			.site .menu summary::-webkit-details-marker {
+				display: none;
+			}
+			.site .menu summary::after {
+				content: ' \25BE';
+				font-size: 0.75em;
+			}
+			.site .menu summary:hover,
+			.site .menu[open] summary,
+			.site .menu[data-current] summary {
+				color: var(--accent);
+			}
+			.site .menu .panel {
+				position: absolute;
+				z-index: 10;
+				top: 1.9rem;
+				left: -0.75rem;
+				display: flex;
+				flex-direction: column;
+				min-width: 12rem;
+				padding: 0.5rem;
+				border: 1px solid var(--line);
+				border-radius: 0.7rem;
+				background: var(--card);
+				box-shadow: 0 0.75rem 2rem var(--glow);
+			}
+			.site .menu .panel a {
+				padding: 0.4rem 0.75rem;
+				border-radius: 0.4rem;
+			}
+			.site .menu .panel a:hover {
+				background: var(--code-bg);
+			}
+			.docs-menu,
+			.docs-close {
+				padding: 0.3rem 0.8rem;
+				border: 1px solid var(--line);
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--fg);
+				font: inherit;
+				font-size: 0.9rem;
+				cursor: pointer;
+			}
+			.docs-sidebar {
+				inset: 0 auto 0 0;
+				width: min(22rem, 88vw);
+				height: 100%;
+				max-height: none;
+				margin: 0;
+				padding: 1rem 1.25rem 2rem;
+				border: 0;
+				border-right: 1px solid var(--line);
+				overflow-y: auto;
+				background: var(--card);
+				color: var(--fg);
+			}
+			.docs-sidebar::backdrop {
+				background: rgb(0 0 0 / 0.45);
+			}
+			.docs-sidebar-head {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				margin-bottom: 1rem;
+				font-weight: 700;
+			}
+			.docs-nav details {
+				margin: 0;
+			}
+			.docs-nav summary {
+				padding: 0.35rem 0;
+				list-style: none;
+				cursor: pointer;
+			}
+			.docs-nav summary::-webkit-details-marker {
+				display: none;
+			}
+			.docs-nav summary::before {
+				content: '\25B8';
+				display: inline-block;
+				width: 1rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+			}
+			.docs-nav details[open] > summary::before {
+				content: '\25BE';
+			}
+			.docs-group > summary {
+				margin-top: 0.5rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-section {
+				margin-left: 0.75rem;
+			}
+			.docs-section > summary {
+				font-size: 0.9rem;
+				font-weight: 600;
+			}
+			.docs-nav ul {
+				margin: 0 0 0.5rem;
+				padding: 0 0 0 1rem;
+				list-style: none;
+			}
+			.docs-nav li {
+				margin: 0;
+			}
+			.docs-nav li a {
+				display: block;
+				padding: 0.25rem 0.6rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+				line-height: 1.4;
+				text-decoration: none;
+			}
+			.docs-nav li a:hover {
+				color: var(--accent);
+			}
+			.docs-nav li a[aria-current] {
+				border-left-color: var(--accent-strong);
+				color: var(--accent);
+				font-weight: 600;
+			}
+			.docs-nav .docs-ext::after {
+				content: ' \2197';
+				font-size: 0.8em;
+			}
+			.docs-desc {
+				display: block;
+				padding: 0 0.6rem 0.4rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.78rem;
+				line-height: 1.4;
+			}
+			@media (min-width: 64rem) {
+				.layout {
+					display: grid;
+					grid-template-columns: 17rem minmax(0, 1fr);
+					gap: 3rem;
+				}
+				.docs-menu,
+				.docs-close {
+					display: none;
+				}
+				.docs-sidebar {
+					position: sticky;
+					top: 1.5rem;
+					display: block;
+					inset: auto;
+					align-self: start;
+					width: auto;
+					height: auto;
+					max-height: calc(100vh - 3rem);
+					padding: 0 0.5rem 1rem 0;
+					border: 0;
+					background: transparent;
+				}
+				.docs-sidebar-head {
+					display: none;
+				}
+			}
+			@media (prefers-reduced-motion: no-preference) and (max-width: 63.99rem) {
+				.docs-sidebar {
+					transform: translateX(-100%);
+					transition:
+						transform 0.2s ease,
+						overlay 0.2s allow-discrete,
+						display 0.2s allow-discrete;
+				}
+				.docs-sidebar:popover-open {
+					transform: none;
+				}
+				@starting-style {
+					.docs-sidebar:popover-open {
+						transform: translateX(-100%);
+					}
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				* {
+					transition: none !important;
+					animation: none !important;
+				}
+			}
+			.docs-pager {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+				gap: 0.85rem;
+				margin: 3rem 0 0;
+			}
+			.docs-pager a {
+				display: block;
+				padding: 0.85rem 1.1rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+			}
+			.docs-pager a:hover {
+				border-color: var(--accent-strong);
+			}
+			.docs-pager-next {
+				text-align: right;
+			}
+			.docs-pager .docs-pager-label {
+				display: block;
+				color: var(--accent);
+				font-size: 0.78rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-pager strong {
+				display: block;
+			}
+			.docs-pager a > span:last-child {
+				color: var(--muted);
+				font-size: 0.85rem;
+				line-height: 1.45;
+			}
+			h1 {
+				margin: 0 0 0.5rem;
+				font-size: 2.5rem;
+				letter-spacing: -0.03em;
+			}
+			.badges {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.4rem;
+				margin: 0 0 2rem;
+			}
+			.badges img {
+				vertical-align: middle;
+			}
+			.links {
+				display: grid;
+				gap: 0.85rem;
+				grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+				margin: 0 0 1.5rem;
+			}
+			h2.group {
+				margin: 2rem 0 0.75rem;
+				color: var(--muted);
+				font-size: 0.95rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			a.card {
+				display: block;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+				transition:
+					border-color 0.15s,
+					box-shadow 0.15s;
+			}
+			a.card:hover {
+				border-color: var(--accent-strong);
+				box-shadow: 0 0 36px -10px var(--glow);
+			}
+			a.card strong {
+				display: block;
+				font-size: 1.02rem;
+			}
+			a.card span {
+				color: var(--muted);
+				font-size: 0.875rem;
+				line-height: 1.5;
+			}
+
+			.readme {
+				overflow-wrap: break-word;
+			}
+			.readme h1 {
+				margin: 0 0 1.25rem;
+			}
+			.readme h2 {
+				margin: 3rem 0 1rem;
+				padding-bottom: 0.4rem;
+				border-bottom: 1px solid var(--line);
+				font-size: 1.55rem;
+				letter-spacing: -0.01em;
+			}
+			.readme h3 {
+				margin: 2rem 0 0.75rem;
+				font-size: 1.2rem;
+			}
+			.readme a {
+				color: var(--accent);
+				text-underline-offset: 0.2em;
+			}
+			.readme hr {
+				margin: 3rem 0;
+				border: 0;
+				border-top: 1px solid var(--line);
+			}
+			.readme blockquote {
+				margin: 1.5rem 0;
+				padding: 0.25rem 0 0.25rem 1.25rem;
+				border-left: 3px solid var(--accent-strong);
+				color: var(--muted);
+			}
+			.readme ul,
+			.readme ol {
+				padding-left: 1.4rem;
+			}
+			.readme li {
+				margin: 0.35rem 0;
+			}
+			.readme li::marker {
+				color: var(--accent-strong);
+			}
+			.readme .toc {
+				margin: 1.5rem 0 2rem;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme .toc ol {
+				columns: 2 15rem;
+				margin: 0.5rem 0 0;
+			}
+			.readme code {
+				font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+			}
+			.readme :not(pre) > code {
+				padding: 0.15em 0.4em;
+				border-radius: 0.35rem;
+				background: var(--code-bg);
+				font-size: 0.85em;
+				overflow-wrap: anywhere;
+			}
+			.readme pre {
+				margin: 1.25rem 0;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				overflow-x: auto;
+				background: var(--code-bg);
+				font-size: 0.85rem;
+				line-height: 1.6;
+			}
+			.readme pre code {
+				display: block;
+			}
+
+			.readme .shiki,
+			.readme .shiki span {
+				color: var(--shiki-light);
+				background-color: var(--shiki-light-bg);
+			}
+			@media (prefers-color-scheme: dark) {
+				.readme .shiki,
+				.readme .shiki span {
+					color: var(--shiki-dark);
+					background-color: var(--shiki-dark-bg);
+				}
+			}
+
+			.readme .table {
+				overflow-x: auto;
+				margin: 1.25rem 0;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+			}
+			.readme table {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 0.925rem;
+			}
+			.readme th,
+			.readme td {
+				padding: 0.55rem 0.9rem;
+				border-bottom: 1px solid var(--line);
+				text-align: left;
+				vertical-align: top;
+			}
+			.readme th {
+				background: var(--code-bg);
+				font-weight: 600;
+				white-space: nowrap;
+			}
+			.readme tbody tr:last-child td {
+				border-bottom: 0;
+			}
+			.readme p img {
+				max-width: 100%;
+				vertical-align: middle;
+			}
+			.readme .docs-render {
+				margin: 1.25rem 0;
+				overflow-x: auto;
+				text-align: center;
+			}
+			.readme .docs-render svg {
+				max-width: 100%;
+				height: auto;
+			}
+			.readme details {
+				margin: 1.25rem 0;
+				padding: 0.25rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme summary {
+				margin: 0.5rem 0;
+				font-weight: 600;
+				cursor: pointer;
+			}
+
+			footer {
+				margin-top: 4rem;
+				padding-top: 1.5rem;
+				border-top: 1px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+			}
+			footer a {
+				color: inherit;
+			}
+		</style>
+	</head>
+	<body>
+		<a
+			class="docs-skip"
+			href="#docs-main"
+			>Skip to content</a
+		>
+		<header class="site">
+			<div class="bar">
+				<button
+					type="button"
+					class="docs-menu"
+					popovertarget="docs-sidebar"
+				>
+					Menu
+				</button>
+				<a
+					class="brand"
+					href="../index.html"
+				>
+					drangler
+				</a>
+				<details class="menu"><summary>Start</summary><div class="panel"><a href="../install.html">Install</a><a href="../new-site.html">Start a New Site</a><a href="../add-code.html">Add Code</a></div></details>
+				<details class="menu"><summary>Run</summary><div class="panel"><a href="../operate.html">Check and Repair</a><a href="../upgrade.html">Upgrade</a><a href="../domains-mail.html">Domains and Mail</a><a href="../bastion.html">Self-Hosting with bastion</a><a href="../dashboard.html">Dashboard Commands</a></div></details>
+				<details class="menu" data-current><summary>Migrate</summary><div class="panel"><a href="preview.html" aria-current="page">Preview a Copy</a><a href="to-workers.html">Move to Drupflare</a><a href="back-to-server.html">Move Back to a Server</a></div></details>
+				<details class="menu"><summary>Reference</summary><div class="panel"><a href="../commands.html">Commands</a><a href="../configuration.html">Configuration</a><a href="../errors.html">Errors and Exit Codes</a><a href="../api/index.html">API Reference</a></div></details>
+				<a href="https://github.com/drupflare/drangler">GitHub</a>
+			</div>
+		</header>
+		<div class="layout">
+			<div class="docs-sidebar" id="docs-sidebar" popover>
+<div class="docs-sidebar-head"><span>Documentation</span><button type="button" class="docs-close" popovertarget="docs-sidebar" popovertargetaction="hide">Close</button></div>
+<nav class="docs-nav" aria-label="Documentation"><details class="docs-group"><summary>Getting Started</summary><ul><li><a href="../index.html">Overview</a></li><li><a href="../install.html">Install</a></li><li><a href="../new-site.html">Start a New Site</a></li><li><a href="../add-code.html">Add Code</a></li></ul></details><details class="docs-group"><summary>Running a Site</summary><ul><li><a href="../operate.html">Check and Repair</a></li><li><a href="../upgrade.html">Upgrade</a></li><li><a href="../domains-mail.html">Domains and Mail</a></li><li><a href="../bastion.html">Self-Hosting with bastion</a></li><li><a href="../dashboard.html">Dashboard Commands</a></li></ul></details><details class="docs-group" open><summary>Moving a Site</summary><ul><li><a href="preview.html" aria-current="page">Preview a Copy</a><span class="docs-desc">Make a working duplicate of a server site without changing the server.</span></li><li><a href="to-workers.html">Move to Drupflare</a></li><li><a href="back-to-server.html">Move Back to a Server</a></li></ul></details><details class="docs-group"><summary>Reference</summary><ul><li><a href="../commands.html">Commands</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../errors.html">Errors and Exit Codes</a></li><li><a href="../api/index.html">API Reference</a><span class="docs-desc">The TypeScript modules under src/, generated by TypeDoc.</span></li><li><a class="docs-ext" href="https://docs.drupflare.com" rel="noopener">Worker Documentation<span class="docs-sr"> (external link)</span></a><span class="docs-desc">The architecture of the site drangler manages.</span></li></ul></details></nav>
+</div>
+			<main
+				id="docs-main"
+				tabindex="-1"
+			>
+				
+				<div class="readme">
+					<h1 id="preview-a-copy">Preview a Copy</h1>
+<p><code>drangler migrate preview</code> makes a working duplicate of a Drupal site that runs on your own server. The copy runs on drupflare. The server is only read, never changed.</p>
+<nav class="toc" aria-label="Contents"><strong>Contents</strong><ol><li><a href="#what-you-need">What You Need</a></li><li><a href="#dry-run">Dry Run</a></li><li><a href="#run-a-preview">Run a Preview</a></li><li><a href="#answer-without-a-prompt">Answer Without a Prompt</a></li><li><a href="#what-preview-changes-on-the-copy">What Preview Changes on the Copy</a></li><li><a href="#deploy-behind-cloudflare-access">Deploy Behind Cloudflare Access</a></li><li><a href="#keep-a-module-current">Keep a Module Current</a></li><li><a href="#check-the-copy">Check the Copy</a></li><li><a href="#remove-a-preview">Remove a Preview</a></li><li><a href="#related">Related</a></li></ol></nav><h2 id="what-you-need">What You Need</h2>
+<ul>
+<li>drangler installed (see <a href="../install.html">Install</a>).</li>
+<li>SSH access to the server. The key must work without a password prompt. Pass the key file with <code>--identity</code> if it is not your default key.</li>
+<li>Drupal on the server with drush in the project, at <code>vendor/bin/drush</code>. Without drush, most of the survey comes back blank and the plan scores nothing.</li>
+<li>For <code>--deploy</code> only: a Cloudflare login (<code>wrangler login</code>), or a <code>CLOUDFLARE_API_TOKEN</code> with Access: Apps and Policies Edit and Access: Service Tokens Edit on the account.</li>
+</ul>
+<p>The copy needs worker 1.0.4 or later. Preview refuses an older checkout before it installs anything and prints the <code>drangler update</code> command that moves it.</p>
+<h2 id="dry-run">Dry Run</h2>
+<p>Run preview with <code>--dry-run</code> first:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> preview</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --host</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> deploy@old.example</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --dry-run</span></span></code></pre><p>The dry run prints three parts: the numbered steps preview will ask about, the read-only commands it would send to the server, and the local commands it would run on your computer. It runs nothing and connects to nothing. A command with a placeholder, such as the private files path, shows a path that only a live run can discover.</p>
+<p>Every command sent to the server passes a read-only allow-list first. Redirects, writes and any command not on the list are refused before they reach the server. Drupal on the server can still refresh its own caches when drush starts. A <code>--source-url</code> check loads pages the way a visitor does, so a page Drupal has never rendered will create cache tables and a log entry on the server.</p>
+<h2 id="run-a-preview">Run a Preview</h2>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> preview</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --host</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> deploy@old.example</span></span></code></pre><p><code>--root</code> is optional. Without it, preview reads the Apache or nginx configuration on the server and finds the Drupal docroot there. Pass <code>--root /var/www/html</code> if the lookup picks the wrong directory. Pass <code>--site &lt;hostname&gt;</code> when the server hosts more than one site.</p>
+<p>Preview runs twelve steps and asks before each one:</p>
+<ol>
+<li>Find the Site on the Host</li>
+<li>Survey the Source</li>
+<li>Score the Move</li>
+<li>Stream the Database</li>
+<li>Stream the Public Files</li>
+<li>Stream the Modules, Themes and Libraries</li>
+<li>Read Config Overrides and Root Files</li>
+<li>Read the App State Kept in Redis</li>
+<li>Build the SQLite Database</li>
+<li>Install Into a Preview Workspace</li>
+<li>Bring Up the Duplicate</li>
+<li>Check the Duplicate</li>
+</ol>
+<p>A blocker found in step 3 or step 7 stops the run there, and preview prints the finding. Fix the source or the finding, then run preview again.</p>
+<p>The copy has its own workspace under <code>--out</code>, which defaults to <code>.drangler/preview/&lt;host&gt;-&lt;source id&gt;</code>. Your own site checkout is not touched.</p>
+<h2 id="answer-without-a-prompt">Answer Without a Prompt</h2>
+<p>Each decision preview asks about has a flag and an environment variable. A flag wins over a variable. Anything still open is asked on a terminal. Without a terminal, preview stops with an error instead of waiting, so a script never hangs.</p>
+<p>Two shortcuts cover most runs. <code>--full</code> asks you to type the host name once and then runs every step. <code>--confirm &lt;host&gt;</code> runs every step with no prompt, and the value must match the host name.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> preview</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --host</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> deploy@old.example</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --confirm</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> old.example</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --deploy</span></span></code></pre><div class="table"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Same as</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>DRANGLER_PREVIEW_ROOT</code></td>
+<td><code>--root</code></td>
+</tr>
+<tr>
+<td><code>DRANGLER_PREVIEW_SITE</code></td>
+<td><code>--site</code></td>
+</tr>
+<tr>
+<td><code>DRANGLER_PREVIEW_CONFIRM</code></td>
+<td><code>--confirm</code></td>
+</tr>
+<tr>
+<td><code>DRANGLER_PREVIEW_PLAN</code></td>
+<td><code>--plan</code></td>
+</tr>
+<tr>
+<td><code>DRANGLER_PREVIEW_CHECK</code></td>
+<td><code>--check</code></td>
+</tr>
+<tr>
+<td><code>DRANGLER_PREVIEW_FOLLOW</code></td>
+<td><code>--follow</code></td>
+</tr>
+<tr>
+<td><code>DRANGLER_PREVIEW_FOLLOW_INTERVAL</code></td>
+<td><code>--follow-interval</code></td>
+</tr>
+<tr>
+<td><code>DRANGLER_PREVIEW_CARRY_KEYS</code></td>
+<td><code>--carry-key</code></td>
+</tr>
+<tr>
+<td><code>DRANGLER_PREVIEW_ACCESS_EMAIL</code></td>
+<td><code>--access-email</code></td>
+</tr>
+<tr>
+<td><code>DRANGLER_PREVIEW_DEPLOY</code></td>
+<td><code>--deploy</code> (set to <code>1</code>)</td>
+</tr>
+<tr>
+<td><code>DRANGLER_PREVIEW_HOLD_MAIL</code></td>
+<td><code>--hold-mail</code> (set to <code>1</code>)</td>
+</tr>
+<tr>
+<td><code>DRANGLER_PREVIEW_EDGE</code></td>
+<td><code>--edge</code> (<code>1</code> or a branch)</td>
+</tr>
+<tr>
+<td><code>DRANGLER_PREVIEW_LOGIN</code></td>
+<td><code>--login</code></td>
+</tr>
+<tr>
+<td><code>DRANGLER_PREVIEW_EXPECT_UUID</code></td>
+<td><code>--expect-uuid</code></td>
+</tr>
+<tr>
+<td><code>DRANGLER_PREVIEW_PASSWORD</code></td>
+<td>the <code>--login</code> password</td>
+</tr>
+</tbody></table></div>
+<p>Lists are comma separated. Switches take <code>1</code>.</p>
+<h2 id="what-preview-changes-on-the-copy">What Preview Changes on the Copy</h2>
+<p>Preview changes the copy so it behaves the same on drupflare and so it cannot reach live services by accident.</p>
+<p>Credentials are blanked. Many sites keep API keys, SMTP logins and OAuth secrets in Drupal config. A copy that holds those keys can act as the live site: it can call a payment provider or push to a device. Preview finds each credential-bearing value, empties it at runtime, and lists the names in its report. The values are never printed, and the database is not rewritten. Restore a key you need with <code>--carry-key</code>, by key id, config name or <code>config:leaf</code>. A copy with a blank key still loads, and anything that needs the key fails until you set it.</p>
+<p>CSS and JS aggregation is turned off. Drupal&#39;s aggregates do not survive the Worker&#39;s file layer, and the theme loses its styles. Drupflare aggregates at the edge instead. Preview sets <code>system.performance</code> to turn both off, and it says so when the source had them on.</p>
+<p>Mail goes through the Worker. A sender such as <code>SMTPMailSystem</code> opens its own socket, which a Worker cannot do. Preview points the mail system at the Worker&#39;s mail layer. Until you configure a relay, the copy sends nothing. Use <code>--hold-mail</code> on a local run to queue mail in <code>cfw_mail_queue</code> instead. A verification code can then be read from that table. <code>--hold-mail</code> is refused with <code>--deploy</code>.</p>
+<p>Redis state comes across. Keys outside the cache bins, such as one-time login tokens, are copied into the site&#39;s database. The Worker answers the phpredis calls a module makes. A call it cannot answer throws <code>RedisException</code>.</p>
+<p>Settings translate where they can. A literal <code>redis.connection</code> becomes <code>REDIS_URL</code>. Memcache settings are dropped. <code>s3fs</code> and flysystem settings are reported and not translated, because the files move to the drupflare file store instead. Redirects and headers from the site&#39;s <code>.htaccess</code> become the Worker&#39;s <code>REDIRECTS</code> and <code>RESPONSE_HEADERS</code> settings. A rewrite with a condition, and anything else preview cannot read, is written verbatim to <code>server-rules-unparsed.txt</code>. nginx configuration is not read.</p>
+<p>Preview writes three files to <code>--out</code> that need your attention. <code>domains.txt</code> lists the hostnames the source trusted, as <code>drangler domain add</code> commands. <code>composer-missing.txt</code> lists Composer libraries the copy lacks, as <code>drangler modify require</code> commands. <code>server-rules-unparsed.txt</code> holds the rules preview did not translate.</p>
+<p>The copy leaves the fleet. Preview removes the <code>FLEET_DB</code> binding from the copy&#39;s own workspace config, so the copy never registers in a fleet database on your account.</p>
+<p>Derived image styles and the aggregated CSS and JS are not copied. Drupal rebuilds them on demand. Of the docroot files, only static types are carried, so a stray <code>.env</code> or <code>backup.sql</code> is never published.</p>
+<h2 id="deploy-behind-cloudflare-access">Deploy Behind Cloudflare Access</h2>
+<p><code>--deploy</code> puts the copy on a <code>workers.dev</code> address with Cloudflare Access in front of it:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> preview</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --host</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> deploy@old.example</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --deploy</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --access-email</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> you@example.com</span></span></code></pre><p>The copy is named <code>drupflare-preview-&lt;host&gt;-&lt;source id&gt;</code>. Preview creates an Access application for that name and a policy for the email you give, before the first upload. Then it deploys a placeholder with no data. The real worker goes up only after the edge turns a visitor away from the placeholder. Preview checks again after the real deploy and before it sends any secret.</p>
+<p><code>--access-email</code> defaults to the email on your wrangler login. The Cloudflare credential needs Access: Apps and Policies Edit and Access: Service Tokens Edit on the account. If it lacks one, the run stops and names the missing permission. Nothing is created.</p>
+<p>Nothing in DNS changes. If the source answers a path from its own Cloudflare Access, preview reports that path as not compared.</p>
+<p><code>--plan free</code> or <code>--plan paid</code> sets the Workers plan the copy models. With <code>--deploy</code>, preview reads the plan from your account. For a local run, the plan is <code>paid</code> unless you pass <code>--plan free</code>.</p>
+<h2 id="keep-a-module-current">Keep a Module Current</h2>
+<p><code>--follow</code> keeps a module in step with a Git repository after the copy is up:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> preview</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --host</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> deploy@old.example</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --follow</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> mantle2=earth-app/mantle2</span></span></code></pre><p>The Worker polls the repository every five minutes. Set another interval with <code>--follow-interval &lt;minutes&gt;</code>. A public repository needs no token. The repository&#39;s <code>vendor/</code> directory is never delivered, so a commit that adds a Composer dependency needs <code>drangler build --project</code> in that module&#39;s own CI.</p>
+<h2 id="check-the-copy">Check the Copy</h2>
+<p>Preview compares the copy with the source. It checks the node and managed-file counts, then <code>/</code>, <code>/user/login</code>, one public file, and each page you pass with <code>--check</code>. Add <code>--source-url &lt;origin&gt;</code> to require each checked page to return the same status as the live site. With <code>--all-sites</code>, <code>{host}</code> stands for each site name in the URL.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> preview</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --host</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> deploy@old.example</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --check</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> /about</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> /contact</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --source-url</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> https://old.example</span></span></code></pre><p>Each run writes a <code>receipt.json</code> in its output folder. The receipt moves from <code>sealed</code> to <code>claimed</code>, and to <code>verified</code> only when every step passed.</p>
+<p>Pass <code>--login &lt;user&gt;</code> to have preview sign in to the copy. It then creates a node, edits it, uploads two images in separate saves, compares each stored file with the bytes it sent, and signs out. The password comes from <code>DRANGLER_PREVIEW_PASSWORD</code>. These writes go to the copy only.</p>
+<p>The owner token for the copy is saved in <code>owner-token</code> under <code>--out</code>. Store that file as a credential.</p>
+<p><code>--all-sites</code> previews every site the docroot serves, one copy each. It needs <code>--login</code>. Each site gets its own folder, and <code>fleet.json</code> records whether each site is pending, running, done, failed or unknown. Run the same command again after a failure. Sites with a <code>verified</code> receipt are skipped, and the rest run again in a new <code>attempt-N</code> folder.</p>
+<p>If the connection to the server drops during an SSH command, preview sends the command again and reports the outcome as unknown. It also reports whether the retry wrote the same bytes as the first attempt.</p>
+<h2 id="remove-a-preview">Remove a Preview</h2>
+<p>Preview never deletes anything. Remove a deployed copy with Wrangler:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">wrangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> delete</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --name</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> drupflare-preview-</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">hos</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">t</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">></span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">-</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">source-i</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">d</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">></span></span></code></pre><p>Use the name your run printed. A dry run prints <code>&lt;source-id&gt;</code> in place of the real id, so read the name from a live run.</p>
+<p>A copy deployed by drangler 0.3.0 was named <code>drupflare-preview-&lt;host&gt;</code>. A new run creates a second worker with the id suffix, and the old one keeps running. Delete the old one with <code>wrangler delete --name drupflare-preview-&lt;host&gt;</code> after you check the new copy.</p>
+<p>For a local copy, delete the <code>--out</code> folder yourself when you no longer need it. It holds a database dump, the site&#39;s files and the owner token, so treat it as sensitive.</p>
+<h2 id="related">Related</h2>
+<ul>
+<li><a href="to-workers.html">Move to Drupflare</a> for a full move, with the survey and plan steps.</li>
+<li><a href="../errors.html">Errors and Exit Codes</a> for what a failed run prints.</li>
+</ul>
+				</div>
+				<nav class="docs-pager" aria-label="Previous and next pages"><a rel="prev" class="docs-pager-prev" href="../dashboard.html"><span class="docs-pager-label">Previous</span><strong>Dashboard Commands</strong><span>Sign in to the Drupflare dashboard and manage its sites from a terminal.</span></a><a rel="next" class="docs-pager-next" href="to-workers.html"><span class="docs-pager-label">Next</span><strong>Move to Drupflare</strong><span>Survey, plan, convert, install and cut over.</span></a></nav>
+			</main>
+		</div>
+		<footer>
+			<a href="https://github.com/drupflare/drangler">github.com/drupflare/drangler</a>
+		</footer>
+		<script
+			src="../render.js"
+			defer
+		></script>
+	</body>
+</html>

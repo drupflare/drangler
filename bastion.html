@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1"
+		/>
+		<title>Self-Hosting with bastion - drangler</title>
+		<meta
+			name="description"
+			content="Use drangler with a site hosted on your own server."
+		/>
+		<link
+			rel="canonical"
+			href="https://cli.drupflare.com/bastion.html"
+		/>
+		<meta
+			property="og:type"
+			content="website"
+		/>
+		<meta
+			property="og:site_name"
+			content="drangler"
+		/>
+		<meta
+			property="og:url"
+			content="https://cli.drupflare.com/bastion.html"
+		/>
+		<meta
+			property="og:title"
+			content="Self-Hosting with bastion - drangler"
+		/>
+		<meta
+			property="og:description"
+			content="Use drangler with a site hosted on your own server."
+		/>
+		<style>
+			:root {
+				color-scheme: light dark;
+				--fg: #1a1510;
+				--muted: #6a5f52;
+				--bg: #fffdfa;
+				--card: #ffffff;
+				--line: #ece3d8;
+				--accent: #0f766e;
+				--accent-strong: #14b8a6;
+				--glow: color-mix(in oklab, #14b8a6 18%, transparent);
+				--code-bg: #f8f2ea;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--fg: #f3ede5;
+					--muted: #b0a494;
+					--bg: #100d09;
+					--card: #181410;
+					--line: #2c251c;
+					--accent: #5eead4;
+					--accent-strong: #2dd4bf;
+					--glow: color-mix(in oklab, #2dd4bf 22%, transparent);
+					--code-bg: #1d1812;
+				}
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				padding: 0 1.5rem 6rem;
+				background:
+					radial-gradient(60rem 30rem at 50% -10rem, var(--glow), transparent 70%),
+					var(--bg);
+				color: var(--fg);
+				font:
+					16px/1.7 ui-sans-serif,
+					system-ui,
+					-apple-system,
+					Segoe UI,
+					Roboto,
+					sans-serif;
+			}
+			.layout,
+			.site .bar,
+			footer {
+				max-width: 78rem;
+				margin: 0 auto;
+			}
+			main {
+				min-width: 0;
+				max-width: 52rem;
+			}
+			main:focus {
+				outline: none;
+			}
+			.docs-skip {
+				position: absolute;
+				left: 1rem;
+				top: -4rem;
+				z-index: 30;
+				padding: 0.5rem 1rem;
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--accent);
+			}
+			.docs-skip:focus {
+				top: 0.5rem;
+			}
+			.docs-sr {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				overflow: hidden;
+				clip-path: inset(50%);
+				white-space: nowrap;
+			}
+			:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: 2px;
+			}
+			.site {
+				margin: 0 -1.5rem 3rem;
+				padding: 0.75rem 1.5rem;
+				border-bottom: 1px solid var(--line);
+			}
+			.site .bar {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 0.25rem 1.25rem;
+			}
+			.site .brand {
+				display: flex;
+				align-items: center;
+				gap: 0.5rem;
+				margin-right: auto;
+				font-weight: 700;
+				letter-spacing: -0.01em;
+			}
+			.site .brand img {
+				width: 1.75rem;
+				height: 1.75rem;
+			}
+			.site a {
+				color: var(--muted);
+				font-size: 0.925rem;
+				text-decoration: none;
+			}
+			.site a:hover,
+			.site a[aria-current] {
+				color: var(--accent);
+			}
+			.site a.brand {
+				color: var(--fg);
+				font-size: 1.05rem;
+			}
+			.site .menu {
+				position: relative;
+			}
+			.site .menu summary {
+				color: var(--muted);
+				font-size: 0.925rem;
+				list-style: none;
+				cursor: pointer;
+			}
+			.site .menu summary::-webkit-details-marker {
+				display: none;
+			}
+			.site .menu summary::after {
+				content: ' \25BE';
+				font-size: 0.75em;
+			}
+			.site .menu summary:hover,
+			.site .menu[open] summary,
+			.site .menu[data-current] summary {
+				color: var(--accent);
+			}
+			.site .menu .panel {
+				position: absolute;
+				z-index: 10;
+				top: 1.9rem;
+				left: -0.75rem;
+				display: flex;
+				flex-direction: column;
+				min-width: 12rem;
+				padding: 0.5rem;
+				border: 1px solid var(--line);
+				border-radius: 0.7rem;
+				background: var(--card);
+				box-shadow: 0 0.75rem 2rem var(--glow);
+			}
+			.site .menu .panel a {
+				padding: 0.4rem 0.75rem;
+				border-radius: 0.4rem;
+			}
+			.site .menu .panel a:hover {
+				background: var(--code-bg);
+			}
+			.docs-menu,
+			.docs-close {
+				padding: 0.3rem 0.8rem;
+				border: 1px solid var(--line);
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--fg);
+				font: inherit;
+				font-size: 0.9rem;
+				cursor: pointer;
+			}
+			.docs-sidebar {
+				inset: 0 auto 0 0;
+				width: min(22rem, 88vw);
+				height: 100%;
+				max-height: none;
+				margin: 0;
+				padding: 1rem 1.25rem 2rem;
+				border: 0;
+				border-right: 1px solid var(--line);
+				overflow-y: auto;
+				background: var(--card);
+				color: var(--fg);
+			}
+			.docs-sidebar::backdrop {
+				background: rgb(0 0 0 / 0.45);
+			}
+			.docs-sidebar-head {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				margin-bottom: 1rem;
+				font-weight: 700;
+			}
+			.docs-nav details {
+				margin: 0;
+			}
+			.docs-nav summary {
+				padding: 0.35rem 0;
+				list-style: none;
+				cursor: pointer;
+			}
+			.docs-nav summary::-webkit-details-marker {
+				display: none;
+			}
+			.docs-nav summary::before {
+				content: '\25B8';
+				display: inline-block;
+				width: 1rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+			}
+			.docs-nav details[open] > summary::before {
+				content: '\25BE';
+			}
+			.docs-group > summary {
+				margin-top: 0.5rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-section {
+				margin-left: 0.75rem;
+			}
+			.docs-section > summary {
+				font-size: 0.9rem;
+				font-weight: 600;
+			}
+			.docs-nav ul {
+				margin: 0 0 0.5rem;
+				padding: 0 0 0 1rem;
+				list-style: none;
+			}
+			.docs-nav li {
+				margin: 0;
+			}
+			.docs-nav li a {
+				display: block;
+				padding: 0.25rem 0.6rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+				line-height: 1.4;
+				text-decoration: none;
+			}
+			.docs-nav li a:hover {
+				color: var(--accent);
+			}
+			.docs-nav li a[aria-current] {
+				border-left-color: var(--accent-strong);
+				color: var(--accent);
+				font-weight: 600;
+			}
+			.docs-nav .docs-ext::after {
+				content: ' \2197';
+				font-size: 0.8em;
+			}
+			.docs-desc {
+				display: block;
+				padding: 0 0.6rem 0.4rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.78rem;
+				line-height: 1.4;
+			}
+			@media (min-width: 64rem) {
+				.layout {
+					display: grid;
+					grid-template-columns: 17rem minmax(0, 1fr);
+					gap: 3rem;
+				}
+				.docs-menu,
+				.docs-close {
+					display: none;
+				}
+				.docs-sidebar {
+					position: sticky;
+					top: 1.5rem;
+					display: block;
+					inset: auto;
+					align-self: start;
+					width: auto;
+					height: auto;
+					max-height: calc(100vh - 3rem);
+					padding: 0 0.5rem 1rem 0;
+					border: 0;
+					background: transparent;
+				}
+				.docs-sidebar-head {
+					display: none;
+				}
+			}
+			@media (prefers-reduced-motion: no-preference) and (max-width: 63.99rem) {
+				.docs-sidebar {
+					transform: translateX(-100%);
+					transition:
+						transform 0.2s ease,
+						overlay 0.2s allow-discrete,
+						display 0.2s allow-discrete;
+				}
+				.docs-sidebar:popover-open {
+					transform: none;
+				}
+				@starting-style {
+					.docs-sidebar:popover-open {
+						transform: translateX(-100%);
+					}
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				* {
+					transition: none !important;
+					animation: none !important;
+				}
+			}
+			.docs-pager {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+				gap: 0.85rem;
+				margin: 3rem 0 0;
+			}
+			.docs-pager a {
+				display: block;
+				padding: 0.85rem 1.1rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+			}
+			.docs-pager a:hover {
+				border-color: var(--accent-strong);
+			}
+			.docs-pager-next {
+				text-align: right;
+			}
+			.docs-pager .docs-pager-label {
+				display: block;
+				color: var(--accent);
+				font-size: 0.78rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-pager strong {
+				display: block;
+			}
+			.docs-pager a > span:last-child {
+				color: var(--muted);
+				font-size: 0.85rem;
+				line-height: 1.45;
+			}
+			h1 {
+				margin: 0 0 0.5rem;
+				font-size: 2.5rem;
+				letter-spacing: -0.03em;
+			}
+			.badges {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.4rem;
+				margin: 0 0 2rem;
+			}
+			.badges img {
+				vertical-align: middle;
+			}
+			.links {
+				display: grid;
+				gap: 0.85rem;
+				grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+				margin: 0 0 1.5rem;
+			}
+			h2.group {
+				margin: 2rem 0 0.75rem;
+				color: var(--muted);
+				font-size: 0.95rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			a.card {
+				display: block;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+				transition:
+					border-color 0.15s,
+					box-shadow 0.15s;
+			}
+			a.card:hover {
+				border-color: var(--accent-strong);
+				box-shadow: 0 0 36px -10px var(--glow);
+			}
+			a.card strong {
+				display: block;
+				font-size: 1.02rem;
+			}
+			a.card span {
+				color: var(--muted);
+				font-size: 0.875rem;
+				line-height: 1.5;
+			}
+
+			.readme {
+				overflow-wrap: break-word;
+			}
+			.readme h1 {
+				margin: 0 0 1.25rem;
+			}
+			.readme h2 {
+				margin: 3rem 0 1rem;
+				padding-bottom: 0.4rem;
+				border-bottom: 1px solid var(--line);
+				font-size: 1.55rem;
+				letter-spacing: -0.01em;
+			}
+			.readme h3 {
+				margin: 2rem 0 0.75rem;
+				font-size: 1.2rem;
+			}
+			.readme a {
+				color: var(--accent);
+				text-underline-offset: 0.2em;
+			}
+			.readme hr {
+				margin: 3rem 0;
+				border: 0;
+				border-top: 1px solid var(--line);
+			}
+			.readme blockquote {
+				margin: 1.5rem 0;
+				padding: 0.25rem 0 0.25rem 1.25rem;
+				border-left: 3px solid var(--accent-strong);
+				color: var(--muted);
+			}
+			.readme ul,
+			.readme ol {
+				padding-left: 1.4rem;
+			}
+			.readme li {
+				margin: 0.35rem 0;
+			}
+			.readme li::marker {
+				color: var(--accent-strong);
+			}
+			.readme .toc {
+				margin: 1.5rem 0 2rem;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme .toc ol {
+				columns: 2 15rem;
+				margin: 0.5rem 0 0;
+			}
+			.readme code {
+				font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+			}
+			.readme :not(pre) > code {
+				padding: 0.15em 0.4em;
+				border-radius: 0.35rem;
+				background: var(--code-bg);
+				font-size: 0.85em;
+				overflow-wrap: anywhere;
+			}
+			.readme pre {
+				margin: 1.25rem 0;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				overflow-x: auto;
+				background: var(--code-bg);
+				font-size: 0.85rem;
+				line-height: 1.6;
+			}
+			.readme pre code {
+				display: block;
+			}
+
+			.readme .shiki,
+			.readme .shiki span {
+				color: var(--shiki-light);
+				background-color: var(--shiki-light-bg);
+			}
+			@media (prefers-color-scheme: dark) {
+				.readme .shiki,
+				.readme .shiki span {
+					color: var(--shiki-dark);
+					background-color: var(--shiki-dark-bg);
+				}
+			}
+
+			.readme .table {
+				overflow-x: auto;
+				margin: 1.25rem 0;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+			}
+			.readme table {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 0.925rem;
+			}
+			.readme th,
+			.readme td {
+				padding: 0.55rem 0.9rem;
+				border-bottom: 1px solid var(--line);
+				text-align: left;
+				vertical-align: top;
+			}
+			.readme th {
+				background: var(--code-bg);
+				font-weight: 600;
+				white-space: nowrap;
+			}
+			.readme tbody tr:last-child td {
+				border-bottom: 0;
+			}
+			.readme p img {
+				max-width: 100%;
+				vertical-align: middle;
+			}
+			.readme .docs-render {
+				margin: 1.25rem 0;
+				overflow-x: auto;
+				text-align: center;
+			}
+			.readme .docs-render svg {
+				max-width: 100%;
+				height: auto;
+			}
+			.readme details {
+				margin: 1.25rem 0;
+				padding: 0.25rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme summary {
+				margin: 0.5rem 0;
+				font-weight: 600;
+				cursor: pointer;
+			}
+
+			footer {
+				margin-top: 4rem;
+				padding-top: 1.5rem;
+				border-top: 1px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+			}
+			footer a {
+				color: inherit;
+			}
+		</style>
+	</head>
+	<body>
+		<a
+			class="docs-skip"
+			href="#docs-main"
+			>Skip to content</a
+		>
+		<header class="site">
+			<div class="bar">
+				<button
+					type="button"
+					class="docs-menu"
+					popovertarget="docs-sidebar"
+				>
+					Menu
+				</button>
+				<a
+					class="brand"
+					href="index.html"
+				>
+					drangler
+				</a>
+				<details class="menu"><summary>Start</summary><div class="panel"><a href="install.html">Install</a><a href="new-site.html">Start a New Site</a><a href="add-code.html">Add Code</a></div></details>
+				<details class="menu" data-current><summary>Run</summary><div class="panel"><a href="operate.html">Check and Repair</a><a href="upgrade.html">Upgrade</a><a href="domains-mail.html">Domains and Mail</a><a href="bastion.html" aria-current="page">Self-Hosting with bastion</a><a href="dashboard.html">Dashboard Commands</a></div></details>
+				<details class="menu"><summary>Migrate</summary><div class="panel"><a href="migrate/preview.html">Preview a Copy</a><a href="migrate/to-workers.html">Move to Drupflare</a><a href="migrate/back-to-server.html">Move Back to a Server</a></div></details>
+				<details class="menu"><summary>Reference</summary><div class="panel"><a href="commands.html">Commands</a><a href="configuration.html">Configuration</a><a href="errors.html">Errors and Exit Codes</a><a href="api/index.html">API Reference</a></div></details>
+				<a href="https://github.com/drupflare/drangler">GitHub</a>
+			</div>
+		</header>
+		<div class="layout">
+			<div class="docs-sidebar" id="docs-sidebar" popover>
+<div class="docs-sidebar-head"><span>Documentation</span><button type="button" class="docs-close" popovertarget="docs-sidebar" popovertargetaction="hide">Close</button></div>
+<nav class="docs-nav" aria-label="Documentation"><details class="docs-group"><summary>Getting Started</summary><ul><li><a href="index.html">Overview</a></li><li><a href="install.html">Install</a></li><li><a href="new-site.html">Start a New Site</a></li><li><a href="add-code.html">Add Code</a></li></ul></details><details class="docs-group" open><summary>Running a Site</summary><ul><li><a href="operate.html">Check and Repair</a></li><li><a href="upgrade.html">Upgrade</a></li><li><a href="domains-mail.html">Domains and Mail</a></li><li><a href="bastion.html" aria-current="page">Self-Hosting with bastion</a><span class="docs-desc">Use drangler with a site hosted on your own server.</span></li><li><a href="dashboard.html">Dashboard Commands</a></li></ul></details><details class="docs-group"><summary>Moving a Site</summary><ul><li><a href="migrate/preview.html">Preview a Copy</a></li><li><a href="migrate/to-workers.html">Move to Drupflare</a></li><li><a href="migrate/back-to-server.html">Move Back to a Server</a></li></ul></details><details class="docs-group"><summary>Reference</summary><ul><li><a href="commands.html">Commands</a></li><li><a href="configuration.html">Configuration</a></li><li><a href="errors.html">Errors and Exit Codes</a></li><li><a href="api/index.html">API Reference</a><span class="docs-desc">The TypeScript modules under src/, generated by TypeDoc.</span></li><li><a class="docs-ext" href="https://docs.drupflare.com" rel="noopener">Worker Documentation<span class="docs-sr"> (external link)</span></a><span class="docs-desc">The architecture of the site drangler manages.</span></li></ul></details></nav>
+</div>
+			<main
+				id="docs-main"
+				tabindex="-1"
+			>
+				
+				<div class="readme">
+					<h1 id="self-hosting-with-bastion">Self-Hosting with bastion</h1>
+<p>Use drangler&#39;s owner-token commands with a site you host on your own server. This page assumes that
+server runs <a href="https://github.com/drupflare/bastion">bastion</a>.</p>
+<nav class="toc" aria-label="Contents"><strong>Contents</strong><ol><li><a href="#what-bastion-is">What bastion Is</a></li><li><a href="#manage-a-site-with-drangler">Manage a Site With drangler</a></li><li><a href="#add-a-site">Add a Site</a></li><li><a href="#deploy-a-new-version">Deploy a New Version</a></li><li><a href="#deploy-another-worker">Deploy Another Worker</a></li><li><a href="#variables-and-secrets">Variables and Secrets</a></li></ol></nav><h2 id="what-bastion-is">What bastion Is</h2>
+<p>bastion turns a bare Linux host into a hardened operating environment for self-hosted workerd. It
+runs one workerd process per tenant behind a single front door, with CPU and memory limits
+enforced through cgroups. bastion manages the host. The site&#39;s content and its database belong to
+the CMS that runs there.</p>
+<h2 id="manage-a-site-with-drangler">Manage a Site With drangler</h2>
+<p>A claimed site on bastion answers the owner routes, the same as a Cloudflare-hosted site. Give
+drangler the site&#39;s origin with <code>--site</code>, and the owner token from its claim.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">export</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> DRUPFLARE_OWNER_TOKEN</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">=</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">...</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> status</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --site</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> https://your-host</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> health</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --site</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> https://your-host</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> heal</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --site</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> https://your-host</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> modify</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> status</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --site</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> https://your-host</span></span></code></pre><p>The commands that work this way are <code>status</code>, <code>health</code>, <code>site</code>, <code>heal</code> and <code>modify</code>. Check which
+commands write in <a href="commands.html#dry-runs-and-consent">Commands</a> before you run them against a live
+site.</p>
+<p><code>drangler site claim</code> prints the owner token once, so keep it. drangler reads it from <code>--token</code>,
+<code>DRUPFLARE_OWNER_TOKEN</code>, the keychain, or the global config. See
+<a href="configuration.html#where-tokens-live">Configuration</a>.</p>
+<h2 id="add-a-site">Add a Site</h2>
+<p><code>bastion deploy</code> builds a Worker project on your computer and sends it to the server, where
+<code>bastion</code> reads its <code>wrangler.jsonc</code>. Without <code>--project</code>, the project is the drupflare workspace,
+so this deploys Drupal.</p>
+<p>You need a server with <strong>bastion 1.1.0 or later</strong>, SSH access to it and DNS for your hostname
+pointing at it. drangler checks the version and stops if it&#39;s older. The server doesn&#39;t need
+wrangler.</p>
+<ol>
+<li><p>On the server, set bastion up if you haven&#39;t, and create the tenant that will own the site.
+One tenant can hold several sites, which then share its process and limits:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">bastion</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> init</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">bastion</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> doctor</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">bastion</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> tenant</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> add</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> acme</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --cpu</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --memory</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> 4Gi</span></span></code></pre><p><code>bastion up</code> also needs the <code>workerd</code> version your config pins and a certificate for the HTTPS
+listener. <code>bastion update apply</code> and <code>bastion cert issue</code> provide them.</p>
+</li>
+<li><p>On your computer, check what drangler would run. <code>--dry-run</code> connects to nothing:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> bastion</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> deploy</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> www.example.org</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --on</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> admin@server.example.com</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --tenant</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> acme</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --dry-run</span></span></code></pre></li>
+<li><p>Add the site. drangler builds the workspace, checks it the way <code>deploy</code> does, uploads it and
+reloads bastion:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> bastion</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> deploy</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> www.example.org</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --on</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> admin@server.example.com</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --tenant</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> acme</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --yes</span></span></code></pre></li>
+<li><p>If bastion wasn&#39;t running yet, drangler says so. Start it on the server with <code>bastion up</code>. With
+more than one tenant, <code>bastion up</code> asks you to choose: <code>--mode isolated</code>, or
+<code>--i-understand-this-is-not-multi-tenant-safe</code> when every tenant is yours.</p>
+</li>
+<li><p>Claim the site:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> site</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> claim</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> www.example.org</span></span></code></pre></li>
+</ol>
+<p>The SSH user needs to be able to run <code>bastion</code> against the server&#39;s configuration. If bastion
+doesn&#39;t find its <code>bastion.yml</code> by itself, pass <code>--bastion-config &lt;path&gt;</code>.</p>
+<h2 id="deploy-a-new-version">Deploy a New Version</h2>
+<p>Run the same command again. drangler sees the site is already there and deploys to it:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> bastion</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> deploy</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> www.example.org</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --on</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> admin@server.example.com</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --yes</span></span></code></pre><p>To go back, use bastion on the server. A rollback puts back that version&#39;s code, variables and
+assets:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">bastion</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> versions</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> list</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> www.example.org</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">bastion</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> rollback</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> www.example.org</span></span></code></pre><h2 id="deploy-another-worker">Deploy Another Worker</h2>
+<p>Any Worker with a <code>wrangler.jsonc</code> works the same way, a static site included. Give its folder
+with <code>--project</code>:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> bastion</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> deploy</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> docs.example.org</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --on</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> admin@server.example.com</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --tenant</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> docs</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --project</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> ./docs</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --yes</span></span></code></pre><p>drangler builds it with <code>bunx wrangler deploy --dry-run</code>, so run the project&#39;s own build first if
+it has one, as Nuxt does. Cron triggers run on bastion in UTC, and it names any binding it can&#39;t
+provide. As on Cloudflare, the assets folder&#39;s <code>_headers</code> and <code>_redirects</code> apply, and files listed
+in its <code>.assetsignore</code> aren&#39;t published. D1 migration files travel with the Worker, and bastion
+applies the new ones before the site starts.</p>
+<h2 id="variables-and-secrets">Variables and Secrets</h2>
+<p>Variables come from the <code>vars</code> block in <code>wrangler.jsonc</code>. They end up in <code>bastion.yml</code>, which other
+users on the server can read. Keep secrets out of it and set them on the server:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">bastion</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> secrets</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> set</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> SMTP_PASSWORD</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --tenant</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> acme</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --value</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> ...</span></span></code></pre><p><code>--bundle</code> sends a bundle that&#39;s already on the server, or at an https URL, in place of building
+one. <code>--checksum</code> pins its digest.</p>
+<p>Run <code>bastion manual &lt;topic&gt;</code> on the server for the full reference.</p>
+				</div>
+				<nav class="docs-pager" aria-label="Previous and next pages"><a rel="prev" class="docs-pager-prev" href="domains-mail.html"><span class="docs-pager-label">Previous</span><strong>Domains and Mail</strong><span>Add hostnames, connect Cloudflare and set up sending mail.</span></a><a rel="next" class="docs-pager-next" href="dashboard.html"><span class="docs-pager-label">Next</span><strong>Dashboard Commands</strong><span>Sign in to the Drupflare dashboard and manage its sites from a terminal.</span></a></nav>
+			</main>
+		</div>
+		<footer>
+			<a href="https://github.com/drupflare/drangler">github.com/drupflare/drangler</a>
+		</footer>
+		<script
+			src="render.js"
+			defer
+		></script>
+	</body>
+</html>

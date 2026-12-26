@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1"
+		/>
+		<title>Add Code - drangler</title>
+		<meta
+			name="description"
+			content="Add contrib modules, develop your own and deliver a composer project."
+		/>
+		<link
+			rel="canonical"
+			href="https://cli.drupflare.com/add-code.html"
+		/>
+		<meta
+			property="og:type"
+			content="website"
+		/>
+		<meta
+			property="og:site_name"
+			content="drangler"
+		/>
+		<meta
+			property="og:url"
+			content="https://cli.drupflare.com/add-code.html"
+		/>
+		<meta
+			property="og:title"
+			content="Add Code - drangler"
+		/>
+		<meta
+			property="og:description"
+			content="Add contrib modules, develop your own and deliver a composer project."
+		/>
+		<style>
+			:root {
+				color-scheme: light dark;
+				--fg: #1a1510;
+				--muted: #6a5f52;
+				--bg: #fffdfa;
+				--card: #ffffff;
+				--line: #ece3d8;
+				--accent: #0f766e;
+				--accent-strong: #14b8a6;
+				--glow: color-mix(in oklab, #14b8a6 18%, transparent);
+				--code-bg: #f8f2ea;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--fg: #f3ede5;
+					--muted: #b0a494;
+					--bg: #100d09;
+					--card: #181410;
+					--line: #2c251c;
+					--accent: #5eead4;
+					--accent-strong: #2dd4bf;
+					--glow: color-mix(in oklab, #2dd4bf 22%, transparent);
+					--code-bg: #1d1812;
+				}
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				padding: 0 1.5rem 6rem;
+				background:
+					radial-gradient(60rem 30rem at 50% -10rem, var(--glow), transparent 70%),
+					var(--bg);
+				color: var(--fg);
+				font:
+					16px/1.7 ui-sans-serif,
+					system-ui,
+					-apple-system,
+					Segoe UI,
+					Roboto,
+					sans-serif;
+			}
+			.layout,
+			.site .bar,
+			footer {
+				max-width: 78rem;
+				margin: 0 auto;
+			}
+			main {
+				min-width: 0;
+				max-width: 52rem;
+			}
+			main:focus {
+				outline: none;
+			}
+			.docs-skip {
+				position: absolute;
+				left: 1rem;
+				top: -4rem;
+				z-index: 30;
+				padding: 0.5rem 1rem;
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--accent);
+			}
+			.docs-skip:focus {
+				top: 0.5rem;
+			}
+			.docs-sr {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				overflow: hidden;
+				clip-path: inset(50%);
+				white-space: nowrap;
+			}
+			:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: 2px;
+			}
+			.site {
+				margin: 0 -1.5rem 3rem;
+				padding: 0.75rem 1.5rem;
+				border-bottom: 1px solid var(--line);
+			}
+			.site .bar {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 0.25rem 1.25rem;
+			}
+			.site .brand {
+				display: flex;
+				align-items: center;
+				gap: 0.5rem;
+				margin-right: auto;
+				font-weight: 700;
+				letter-spacing: -0.01em;
+			}
+			.site .brand img {
+				width: 1.75rem;
+				height: 1.75rem;
+			}
+			.site a {
+				color: var(--muted);
+				font-size: 0.925rem;
+				text-decoration: none;
+			}
+			.site a:hover,
+			.site a[aria-current] {
+				color: var(--accent);
+			}
+			.site a.brand {
+				color: var(--fg);
+				font-size: 1.05rem;
+			}
+			.site .menu {
+				position: relative;
+			}
+			.site .menu summary {
+				color: var(--muted);
+				font-size: 0.925rem;
+				list-style: none;
+				cursor: pointer;
+			}
+			.site .menu summary::-webkit-details-marker {
+				display: none;
+			}
+			.site .menu summary::after {
+				content: ' \25BE';
+				font-size: 0.75em;
+			}
+			.site .menu summary:hover,
+			.site .menu[open] summary,
+			.site .menu[data-current] summary {
+				color: var(--accent);
+			}
+			.site .menu .panel {
+				position: absolute;
+				z-index: 10;
+				top: 1.9rem;
+				left: -0.75rem;
+				display: flex;
+				flex-direction: column;
+				min-width: 12rem;
+				padding: 0.5rem;
+				border: 1px solid var(--line);
+				border-radius: 0.7rem;
+				background: var(--card);
+				box-shadow: 0 0.75rem 2rem var(--glow);
+			}
+			.site .menu .panel a {
+				padding: 0.4rem 0.75rem;
+				border-radius: 0.4rem;
+			}
+			.site .menu .panel a:hover {
+				background: var(--code-bg);
+			}
+			.docs-menu,
+			.docs-close {
+				padding: 0.3rem 0.8rem;
+				border: 1px solid var(--line);
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--fg);
+				font: inherit;
+				font-size: 0.9rem;
+				cursor: pointer;
+			}
+			.docs-sidebar {
+				inset: 0 auto 0 0;
+				width: min(22rem, 88vw);
+				height: 100%;
+				max-height: none;
+				margin: 0;
+				padding: 1rem 1.25rem 2rem;
+				border: 0;
+				border-right: 1px solid var(--line);
+				overflow-y: auto;
+				background: var(--card);
+				color: var(--fg);
+			}
+			.docs-sidebar::backdrop {
+				background: rgb(0 0 0 / 0.45);
+			}
+			.docs-sidebar-head {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				margin-bottom: 1rem;
+				font-weight: 700;
+			}
+			.docs-nav details {
+				margin: 0;
+			}
+			.docs-nav summary {
+				padding: 0.35rem 0;
+				list-style: none;
+				cursor: pointer;
+			}
+			.docs-nav summary::-webkit-details-marker {
+				display: none;
+			}
+			.docs-nav summary::before {
+				content: '\25B8';
+				display: inline-block;
+				width: 1rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+			}
+			.docs-nav details[open] > summary::before {
+				content: '\25BE';
+			}
+			.docs-group > summary {
+				margin-top: 0.5rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-section {
+				margin-left: 0.75rem;
+			}
+			.docs-section > summary {
+				font-size: 0.9rem;
+				font-weight: 600;
+			}
+			.docs-nav ul {
+				margin: 0 0 0.5rem;
+				padding: 0 0 0 1rem;
+				list-style: none;
+			}
+			.docs-nav li {
+				margin: 0;
+			}
+			.docs-nav li a {
+				display: block;
+				padding: 0.25rem 0.6rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+				line-height: 1.4;
+				text-decoration: none;
+			}
+			.docs-nav li a:hover {
+				color: var(--accent);
+			}
+			.docs-nav li a[aria-current] {
+				border-left-color: var(--accent-strong);
+				color: var(--accent);
+				font-weight: 600;
+			}
+			.docs-nav .docs-ext::after {
+				content: ' \2197';
+				font-size: 0.8em;
+			}
+			.docs-desc {
+				display: block;
+				padding: 0 0.6rem 0.4rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.78rem;
+				line-height: 1.4;
+			}
+			@media (min-width: 64rem) {
+				.layout {
+					display: grid;
+					grid-template-columns: 17rem minmax(0, 1fr);
+					gap: 3rem;
+				}
+				.docs-menu,
+				.docs-close {
+					display: none;
+				}
+				.docs-sidebar {
+					position: sticky;
+					top: 1.5rem;
+					display: block;
+					inset: auto;
+					align-self: start;
+					width: auto;
+					height: auto;
+					max-height: calc(100vh - 3rem);
+					padding: 0 0.5rem 1rem 0;
+					border: 0;
+					background: transparent;
+				}
+				.docs-sidebar-head {
+					display: none;
+				}
+			}
+			@media (prefers-reduced-motion: no-preference) and (max-width: 63.99rem) {
+				.docs-sidebar {
+					transform: translateX(-100%);
+					transition:
+						transform 0.2s ease,
+						overlay 0.2s allow-discrete,
+						display 0.2s allow-discrete;
+				}
+				.docs-sidebar:popover-open {
+					transform: none;
+				}
+				@starting-style {
+					.docs-sidebar:popover-open {
+						transform: translateX(-100%);
+					}
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				* {
+					transition: none !important;
+					animation: none !important;
+				}
+			}
+			.docs-pager {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+				gap: 0.85rem;
+				margin: 3rem 0 0;
+			}
+			.docs-pager a {
+				display: block;
+				padding: 0.85rem 1.1rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+			}
+			.docs-pager a:hover {
+				border-color: var(--accent-strong);
+			}
+			.docs-pager-next {
+				text-align: right;
+			}
+			.docs-pager .docs-pager-label {
+				display: block;
+				color: var(--accent);
+				font-size: 0.78rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-pager strong {
+				display: block;
+			}
+			.docs-pager a > span:last-child {
+				color: var(--muted);
+				font-size: 0.85rem;
+				line-height: 1.45;
+			}
+			h1 {
+				margin: 0 0 0.5rem;
+				font-size: 2.5rem;
+				letter-spacing: -0.03em;
+			}
+			.badges {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.4rem;
+				margin: 0 0 2rem;
+			}
+			.badges img {
+				vertical-align: middle;
+			}
+			.links {
+				display: grid;
+				gap: 0.85rem;
+				grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+				margin: 0 0 1.5rem;
+			}
+			h2.group {
+				margin: 2rem 0 0.75rem;
+				color: var(--muted);
+				font-size: 0.95rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			a.card {
+				display: block;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+				transition:
+					border-color 0.15s,
+					box-shadow 0.15s;
+			}
+			a.card:hover {
+				border-color: var(--accent-strong);
+				box-shadow: 0 0 36px -10px var(--glow);
+			}
+			a.card strong {
+				display: block;
+				font-size: 1.02rem;
+			}
+			a.card span {
+				color: var(--muted);
+				font-size: 0.875rem;
+				line-height: 1.5;
+			}
+
+			.readme {
+				overflow-wrap: break-word;
+			}
+			.readme h1 {
+				margin: 0 0 1.25rem;
+			}
+			.readme h2 {
+				margin: 3rem 0 1rem;
+				padding-bottom: 0.4rem;
+				border-bottom: 1px solid var(--line);
+				font-size: 1.55rem;
+				letter-spacing: -0.01em;
+			}
+			.readme h3 {
+				margin: 2rem 0 0.75rem;
+				font-size: 1.2rem;
+			}
+			.readme a {
+				color: var(--accent);
+				text-underline-offset: 0.2em;
+			}
+			.readme hr {
+				margin: 3rem 0;
+				border: 0;
+				border-top: 1px solid var(--line);
+			}
+			.readme blockquote {
+				margin: 1.5rem 0;
+				padding: 0.25rem 0 0.25rem 1.25rem;
+				border-left: 3px solid var(--accent-strong);
+				color: var(--muted);
+			}
+			.readme ul,
+			.readme ol {
+				padding-left: 1.4rem;
+			}
+			.readme li {
+				margin: 0.35rem 0;
+			}
+			.readme li::marker {
+				color: var(--accent-strong);
+			}
+			.readme .toc {
+				margin: 1.5rem 0 2rem;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme .toc ol {
+				columns: 2 15rem;
+				margin: 0.5rem 0 0;
+			}
+			.readme code {
+				font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+			}
+			.readme :not(pre) > code {
+				padding: 0.15em 0.4em;
+				border-radius: 0.35rem;
+				background: var(--code-bg);
+				font-size: 0.85em;
+				overflow-wrap: anywhere;
+			}
+			.readme pre {
+				margin: 1.25rem 0;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				overflow-x: auto;
+				background: var(--code-bg);
+				font-size: 0.85rem;
+				line-height: 1.6;
+			}
+			.readme pre code {
+				display: block;
+			}
+
+			.readme .shiki,
+			.readme .shiki span {
+				color: var(--shiki-light);
+				background-color: var(--shiki-light-bg);
+			}
+			@media (prefers-color-scheme: dark) {
+				.readme .shiki,
+				.readme .shiki span {
+					color: var(--shiki-dark);
+					background-color: var(--shiki-dark-bg);
+				}
+			}
+
+			.readme .table {
+				overflow-x: auto;
+				margin: 1.25rem 0;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+			}
+			.readme table {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 0.925rem;
+			}
+			.readme th,
+			.readme td {
+				padding: 0.55rem 0.9rem;
+				border-bottom: 1px solid var(--line);
+				text-align: left;
+				vertical-align: top;
+			}
+			.readme th {
+				background: var(--code-bg);
+				font-weight: 600;
+				white-space: nowrap;
+			}
+			.readme tbody tr:last-child td {
+				border-bottom: 0;
+			}
+			.readme p img {
+				max-width: 100%;
+				vertical-align: middle;
+			}
+			.readme .docs-render {
+				margin: 1.25rem 0;
+				overflow-x: auto;
+				text-align: center;
+			}
+			.readme .docs-render svg {
+				max-width: 100%;
+				height: auto;
+			}
+			.readme details {
+				margin: 1.25rem 0;
+				padding: 0.25rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme summary {
+				margin: 0.5rem 0;
+				font-weight: 600;
+				cursor: pointer;
+			}
+
+			footer {
+				margin-top: 4rem;
+				padding-top: 1.5rem;
+				border-top: 1px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+			}
+			footer a {
+				color: inherit;
+			}
+		</style>
+	</head>
+	<body>
+		<a
+			class="docs-skip"
+			href="#docs-main"
+			>Skip to content</a
+		>
+		<header class="site">
+			<div class="bar">
+				<button
+					type="button"
+					class="docs-menu"
+					popovertarget="docs-sidebar"
+				>
+					Menu
+				</button>
+				<a
+					class="brand"
+					href="index.html"
+				>
+					drangler
+				</a>
+				<details class="menu" data-current><summary>Start</summary><div class="panel"><a href="install.html">Install</a><a href="new-site.html">Start a New Site</a><a href="add-code.html" aria-current="page">Add Code</a></div></details>
+				<details class="menu"><summary>Run</summary><div class="panel"><a href="operate.html">Check and Repair</a><a href="upgrade.html">Upgrade</a><a href="domains-mail.html">Domains and Mail</a><a href="bastion.html">Self-Hosting with bastion</a><a href="dashboard.html">Dashboard Commands</a></div></details>
+				<details class="menu"><summary>Migrate</summary><div class="panel"><a href="migrate/preview.html">Preview a Copy</a><a href="migrate/to-workers.html">Move to Drupflare</a><a href="migrate/back-to-server.html">Move Back to a Server</a></div></details>
+				<details class="menu"><summary>Reference</summary><div class="panel"><a href="commands.html">Commands</a><a href="configuration.html">Configuration</a><a href="errors.html">Errors and Exit Codes</a><a href="api/index.html">API Reference</a></div></details>
+				<a href="https://github.com/drupflare/drangler">GitHub</a>
+			</div>
+		</header>
+		<div class="layout">
+			<div class="docs-sidebar" id="docs-sidebar" popover>
+<div class="docs-sidebar-head"><span>Documentation</span><button type="button" class="docs-close" popovertarget="docs-sidebar" popovertargetaction="hide">Close</button></div>
+<nav class="docs-nav" aria-label="Documentation"><details class="docs-group" open><summary>Getting Started</summary><ul><li><a href="index.html">Overview</a></li><li><a href="install.html">Install</a></li><li><a href="new-site.html">Start a New Site</a></li><li><a href="add-code.html" aria-current="page">Add Code</a><span class="docs-desc">Add contrib modules, develop your own and deliver a composer project.</span></li></ul></details><details class="docs-group"><summary>Running a Site</summary><ul><li><a href="operate.html">Check and Repair</a></li><li><a href="upgrade.html">Upgrade</a></li><li><a href="domains-mail.html">Domains and Mail</a></li><li><a href="bastion.html">Self-Hosting with bastion</a></li><li><a href="dashboard.html">Dashboard Commands</a></li></ul></details><details class="docs-group"><summary>Moving a Site</summary><ul><li><a href="migrate/preview.html">Preview a Copy</a></li><li><a href="migrate/to-workers.html">Move to Drupflare</a></li><li><a href="migrate/back-to-server.html">Move Back to a Server</a></li></ul></details><details class="docs-group"><summary>Reference</summary><ul><li><a href="commands.html">Commands</a></li><li><a href="configuration.html">Configuration</a></li><li><a href="errors.html">Errors and Exit Codes</a></li><li><a href="api/index.html">API Reference</a><span class="docs-desc">The TypeScript modules under src/, generated by TypeDoc.</span></li><li><a class="docs-ext" href="https://docs.drupflare.com" rel="noopener">Worker Documentation<span class="docs-sr"> (external link)</span></a><span class="docs-desc">The architecture of the site drangler manages.</span></li></ul></details></nav>
+</div>
+			<main
+				id="docs-main"
+				tabindex="-1"
+			>
+				
+				<div class="readme">
+					<h1 id="add-code">Add Code</h1>
+<p>Add a contrib module, develop a module of your own against a live site, or send a composer project
+with patches. Each path ends with the site running the new code.</p>
+<p>Most steps here need the site&#39;s owner token. Set it with <code>DRUPFLARE_OWNER_TOKEN</code>, or store it with
+<code>drangler site claim</code>. See <a href="configuration.html#where-tokens-live">Configuration</a>.</p>
+<nav class="toc" aria-label="Contents"><strong>Contents</strong><ol><li><a href="#add-a-contrib-module">Add a Contrib Module</a></li><li><a href="#develop-a-module-of-your-own">Develop a Module of Your Own</a></li><li><a href="#ship-a-composer-project">Ship a Composer Project</a></li><li><a href="#next">Next</a></li></ol></nav><h2 id="add-a-contrib-module">Add a Contrib Module</h2>
+<p>Contrib modules come from a package registry, not from your disk. <code>modify</code> installs them on the
+site and does not upload them.</p>
+<ol>
+<li><p>Install the module. Add <code>--enable</code> to turn it on after its files land.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> modify</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> require</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> drupal/key</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --enable</span></span></code></pre></li>
+<li><p>Pin a version with <code>--constraint</code>. The flag is <code>--constraint</code>, not <code>--version</code>, because
+<code>--version</code> belongs to drangler itself.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> modify</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> require</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> phpmailer/phpmailer</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --constraint</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> v6.12.0</span></span></code></pre></li>
+<li><p>Turn on a module you installed without <code>--enable</code>.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> modify</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> enable</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> key</span></span></code></pre></li>
+</ol>
+<p><code>--registry composer</code> or <code>--registry npm</code> chooses where the package is fetched from. If the site
+refuses a package in its <code>/installable</code> check, the command stops. Read the refusal before you add
+<code>--force</code>, which installs anyway.</p>
+<h2 id="develop-a-module-of-your-own">Develop a Module of Your Own</h2>
+<p>Use this path for a module or theme you write. Each upload sends only the files the site does not
+already hold.</p>
+<ol>
+<li><p>Link the project to the site once. Run this from the project directory.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>$ cd ~/work/mantle2</span></span>
+<span class="line"><span>$ drangler modify init --site https://my-site.example</span></span>
+<span class="line"><span>detected      module-project (/work/mantle2/mantle2.info.yml)</span></span>
+<span class="line"><span>package       mantle2</span></span>
+<span class="line"><span>mounts to     modules/custom/mantle2</span></span>
+<span class="line"><span>files         412</span></span>
+<span class="line"><span>site          https://my-site.example (claimed)</span></span>
+<span class="line"><span>owner token   set</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>wrote</span></span>
+<span class="line"><span>  /work/mantle2/drangler.json</span></span>
+<span class="line"><span>  /home/me/.config/drangler/config.json (mode 0600)</span></span></code></pre><p><code>modify init</code> names the file it decided from. Pass <code>--name</code> to override the package name, or
+<code>--global</code> to write the link to the global config instead of <code>drangler.json</code>.</p>
+</li>
+<li><p>Check the project before any bytes leave your machine. <code>--php</code> runs <code>php -l</code> on each file.
+<code>--deps</code> asks the registry about every declared dependency.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>$ drangler modify check --php php --deps</span></span>
+<span class="line"><span>package     mantle2</span></span>
+<span class="line"><span>mounts to   modules/custom/mantle2</span></span>
+<span class="line"><span>files       412 kept, 1908 skipped</span></span>
+<span class="line"><span>bytes       1.8 MB in 2 batch(es)</span></span>
+<span class="line"><span>lint        412 of 412 ok (php 8.4.12)</span></span>
+<span class="line"><span>paths       no collision inside this project</span></span></code></pre></li>
+<li><p>Push. Give the revision a label with <code>--message</code>. The label defaults to the git subject line.
+<code>modify upload</code> is the same command. A project linked to a dashboard site pushes through the
+dashboard instead; see <a href="dashboard.html#push-code">Dashboard</a>.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>$ drangler push --message "add the streak service"</span></span>
+<span class="line"><span>package     mantle2</span></span>
+<span class="line"><span>plan        412 files, 6 not on the site, 406 already there</span></span>
+<span class="line"><span>rows        6</span></span>
+<span class="line"><span>uploading   6 blob(s), 41.2 kB, 1 batch(es)</span></span>
+<span class="line"><span>commit      rev 9f2c1ab4</span></span>
+<span class="line"><span>verify      kernel booted</span></span></code></pre><p>The site boots its Drupal kernel to check each commit. If the boot fails, the site restores the
+previous file set and the push exits <code>1</code>. A syntax check cannot catch that, because a missing
+service fails when the container is built, not when the file is written.</p>
+<p><code>push</code> makes the new revision live, so drangler asks you to confirm first. In a script, add
+<code>--yes</code>. Add <code>--dry-run</code> to see which files would change.</p>
+<p>A site with a connected git repository takes its code only from that repository. <code>push</code> and
+<code>modify release</code> refuse it with exit <code>3</code>; commit there instead.</p>
+</li>
+<li><p>Compare before you push. <code>modify status</code> shows what is live. <code>modify diff</code> lists the files
+that differ, and <code>--name-only</code> prints paths only.</p>
+</li>
+<li><p>Go back if a revision is wrong. <code>modify rollback</code> activates the revision before the live one.
+<code>modify activate &lt;rev&gt;</code> makes any stored revision live. Both need <code>--yes</code>, because they change
+what visitors see. They send no files.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> modify</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> rollback</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --yes</span></span></code></pre></li>
+<li><p>Clean up old revisions with <code>modify drop &lt;rev&gt; --yes</code>. The site keeps five revisions per
+package. Drop removes the files that no other stored revision uses.</p>
+</li>
+</ol>
+<h3 id="edit-live-with-dev">Edit Live With dev</h3>
+<p><code>drangler dev --modify .</code> mounts the project into a local dev site and uploads again on each
+change. <code>drangler modify dev</code> runs the same command. Pass <code>--no-watch</code> to upload the tree once
+instead. The dev site&#39;s owner token lives in memory for the run and is never written to disk.</p>
+<h3 id="release-from-a-tag">Release From a Tag</h3>
+<p><code>modify release --tag v1.2.0</code> uploads from a tagged commit. It refuses a tree with uncommitted
+changes. <code>--message</code> defaults to the tag name.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> modify</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> release</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --tag</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> v1.2.0</span></span></code></pre><h2 id="ship-a-composer-project">Ship a Composer Project</h2>
+<p>Use <code>build --project</code> for a composer project that the registry cannot resolve by itself. Typical
+cases are patches, a private repository, or a package that only a VCS source provides.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>$ drangler build --project ../mysite --dry-run</span></span>
+<span class="line"><span>project       /work/mysite</span></span>
+<span class="line"><span>shipped lock  https://raw.githubusercontent.com/drupflare/worker/master/composer.lock (core 11.4.11)</span></span>
+<span class="line"><span>core          11.4.11, patched</span></span>
+<span class="line"><span>delivered     3</span></span>
+<span class="line"><span>skipped       2</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>package          version   why             mount                    files</span></span>
+<span class="line"><span>---------------  --------  --------------  -----------------------  -----</span></span>
+<span class="line"><span>drupal/token     1.15.0    missing         modules/contrib/token    41</span></span>
+<span class="line"><span>acme/widget      1.4.0     missing         vendor/acme/widget       12</span></span>
+<span class="line"><span>symfony/console  v7.4.21   pack has 7.4.19 vendor/symfony/console   96</span></span></code></pre><p>drangler runs the project&#39;s <code>composer install</code> in the <code>composer:2</code> container, so the project&#39;s own
+patch plugin applies its patches. It then compares the resulting <code>composer.lock</code> with the worker&#39;s
+lock. Each package that the pack lacks, or holds in an older or unpatched form, gets delivered to
+the site.</p>
+<p>Add <code>--dry-run</code> to read the lock and print the delivery list. It does not run composer and does not
+contact the site. Run it first, then drop the flag to upload.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--composer host</code></td>
+<td>Use the composer on your <code>PATH</code> instead of the container.</td>
+</tr>
+<tr>
+<td><code>--no-install</code></td>
+<td>Read the project as it stands. Do not run composer.</td>
+</tr>
+<tr>
+<td><code>--no-core</code></td>
+<td>Leave patched core files out of the upload.</td>
+</tr>
+<tr>
+<td><code>--shipped-lock &lt;f&gt;</code></td>
+<td>Compare against this <code>composer.lock</code> instead of the worker&#39;s.</td>
+</tr>
+</tbody></table></div>
+<p>The container gets <code>--memory 4g</code> by default. Set <code>DRANGLER_DOCKER_ARGS</code> to change that.</p>
+<p>Patched core goes up as an overlay. drangler installs a pristine copy of core, diffs it against
+the patched one, and uploads only the changed files. The site serves those files in place of the
+packed ones. A changed <code>.yml</code> file in core makes the site rebuild its container on the next boot.</p>
+<h2 id="next">Next</h2>
+<ul>
+<li><a href="commands.html">Commands</a> lists every <code>modify</code> and <code>build</code> option.</li>
+<li><a href="configuration.html">Configuration</a> covers the project file and where tokens are stored.</li>
+<li><a href="errors.html">Errors and Exit Codes</a> explains the codes these commands return.</li>
+</ul>
+				</div>
+				<nav class="docs-pager" aria-label="Previous and next pages"><a rel="prev" class="docs-pager-prev" href="new-site.html"><span class="docs-pager-label">Previous</span><strong>Start a New Site</strong><span>Run a Drupal site locally, deploy it, claim it and log in.</span></a><a rel="next" class="docs-pager-next" href="operate.html"><span class="docs-pager-label">Next</span><strong>Check and Repair</strong><span>Status, health, repairs, the owner token and the audit log.</span></a></nav>
+			</main>
+		</div>
+		<footer>
+			<a href="https://github.com/drupflare/drangler">github.com/drupflare/drangler</a>
+		</footer>
+		<script
+			src="render.js"
+			defer
+		></script>
+	</body>
+</html>

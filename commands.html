@@ -1,0 +1,1093 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1"
+		/>
+		<title>Commands - drangler</title>
+		<meta
+			name="description"
+			content="Every command and what it writes."
+		/>
+		<link
+			rel="canonical"
+			href="https://cli.drupflare.com/commands.html"
+		/>
+		<meta
+			property="og:type"
+			content="website"
+		/>
+		<meta
+			property="og:site_name"
+			content="drangler"
+		/>
+		<meta
+			property="og:url"
+			content="https://cli.drupflare.com/commands.html"
+		/>
+		<meta
+			property="og:title"
+			content="Commands - drangler"
+		/>
+		<meta
+			property="og:description"
+			content="Every command and what it writes."
+		/>
+		<style>
+			:root {
+				color-scheme: light dark;
+				--fg: #1a1510;
+				--muted: #6a5f52;
+				--bg: #fffdfa;
+				--card: #ffffff;
+				--line: #ece3d8;
+				--accent: #0f766e;
+				--accent-strong: #14b8a6;
+				--glow: color-mix(in oklab, #14b8a6 18%, transparent);
+				--code-bg: #f8f2ea;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--fg: #f3ede5;
+					--muted: #b0a494;
+					--bg: #100d09;
+					--card: #181410;
+					--line: #2c251c;
+					--accent: #5eead4;
+					--accent-strong: #2dd4bf;
+					--glow: color-mix(in oklab, #2dd4bf 22%, transparent);
+					--code-bg: #1d1812;
+				}
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				padding: 0 1.5rem 6rem;
+				background:
+					radial-gradient(60rem 30rem at 50% -10rem, var(--glow), transparent 70%),
+					var(--bg);
+				color: var(--fg);
+				font:
+					16px/1.7 ui-sans-serif,
+					system-ui,
+					-apple-system,
+					Segoe UI,
+					Roboto,
+					sans-serif;
+			}
+			.layout,
+			.site .bar,
+			footer {
+				max-width: 78rem;
+				margin: 0 auto;
+			}
+			main {
+				min-width: 0;
+				max-width: 52rem;
+			}
+			main:focus {
+				outline: none;
+			}
+			.docs-skip {
+				position: absolute;
+				left: 1rem;
+				top: -4rem;
+				z-index: 30;
+				padding: 0.5rem 1rem;
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--accent);
+			}
+			.docs-skip:focus {
+				top: 0.5rem;
+			}
+			.docs-sr {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				overflow: hidden;
+				clip-path: inset(50%);
+				white-space: nowrap;
+			}
+			:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: 2px;
+			}
+			.site {
+				margin: 0 -1.5rem 3rem;
+				padding: 0.75rem 1.5rem;
+				border-bottom: 1px solid var(--line);
+			}
+			.site .bar {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 0.25rem 1.25rem;
+			}
+			.site .brand {
+				display: flex;
+				align-items: center;
+				gap: 0.5rem;
+				margin-right: auto;
+				font-weight: 700;
+				letter-spacing: -0.01em;
+			}
+			.site .brand img {
+				width: 1.75rem;
+				height: 1.75rem;
+			}
+			.site a {
+				color: var(--muted);
+				font-size: 0.925rem;
+				text-decoration: none;
+			}
+			.site a:hover,
+			.site a[aria-current] {
+				color: var(--accent);
+			}
+			.site a.brand {
+				color: var(--fg);
+				font-size: 1.05rem;
+			}
+			.site .menu {
+				position: relative;
+			}
+			.site .menu summary {
+				color: var(--muted);
+				font-size: 0.925rem;
+				list-style: none;
+				cursor: pointer;
+			}
+			.site .menu summary::-webkit-details-marker {
+				display: none;
+			}
+			.site .menu summary::after {
+				content: ' \25BE';
+				font-size: 0.75em;
+			}
+			.site .menu summary:hover,
+			.site .menu[open] summary,
+			.site .menu[data-current] summary {
+				color: var(--accent);
+			}
+			.site .menu .panel {
+				position: absolute;
+				z-index: 10;
+				top: 1.9rem;
+				left: -0.75rem;
+				display: flex;
+				flex-direction: column;
+				min-width: 12rem;
+				padding: 0.5rem;
+				border: 1px solid var(--line);
+				border-radius: 0.7rem;
+				background: var(--card);
+				box-shadow: 0 0.75rem 2rem var(--glow);
+			}
+			.site .menu .panel a {
+				padding: 0.4rem 0.75rem;
+				border-radius: 0.4rem;
+			}
+			.site .menu .panel a:hover {
+				background: var(--code-bg);
+			}
+			.docs-menu,
+			.docs-close {
+				padding: 0.3rem 0.8rem;
+				border: 1px solid var(--line);
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--fg);
+				font: inherit;
+				font-size: 0.9rem;
+				cursor: pointer;
+			}
+			.docs-sidebar {
+				inset: 0 auto 0 0;
+				width: min(22rem, 88vw);
+				height: 100%;
+				max-height: none;
+				margin: 0;
+				padding: 1rem 1.25rem 2rem;
+				border: 0;
+				border-right: 1px solid var(--line);
+				overflow-y: auto;
+				background: var(--card);
+				color: var(--fg);
+			}
+			.docs-sidebar::backdrop {
+				background: rgb(0 0 0 / 0.45);
+			}
+			.docs-sidebar-head {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				margin-bottom: 1rem;
+				font-weight: 700;
+			}
+			.docs-nav details {
+				margin: 0;
+			}
+			.docs-nav summary {
+				padding: 0.35rem 0;
+				list-style: none;
+				cursor: pointer;
+			}
+			.docs-nav summary::-webkit-details-marker {
+				display: none;
+			}
+			.docs-nav summary::before {
+				content: '\25B8';
+				display: inline-block;
+				width: 1rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+			}
+			.docs-nav details[open] > summary::before {
+				content: '\25BE';
+			}
+			.docs-group > summary {
+				margin-top: 0.5rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-section {
+				margin-left: 0.75rem;
+			}
+			.docs-section > summary {
+				font-size: 0.9rem;
+				font-weight: 600;
+			}
+			.docs-nav ul {
+				margin: 0 0 0.5rem;
+				padding: 0 0 0 1rem;
+				list-style: none;
+			}
+			.docs-nav li {
+				margin: 0;
+			}
+			.docs-nav li a {
+				display: block;
+				padding: 0.25rem 0.6rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+				line-height: 1.4;
+				text-decoration: none;
+			}
+			.docs-nav li a:hover {
+				color: var(--accent);
+			}
+			.docs-nav li a[aria-current] {
+				border-left-color: var(--accent-strong);
+				color: var(--accent);
+				font-weight: 600;
+			}
+			.docs-nav .docs-ext::after {
+				content: ' \2197';
+				font-size: 0.8em;
+			}
+			.docs-desc {
+				display: block;
+				padding: 0 0.6rem 0.4rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.78rem;
+				line-height: 1.4;
+			}
+			@media (min-width: 64rem) {
+				.layout {
+					display: grid;
+					grid-template-columns: 17rem minmax(0, 1fr);
+					gap: 3rem;
+				}
+				.docs-menu,
+				.docs-close {
+					display: none;
+				}
+				.docs-sidebar {
+					position: sticky;
+					top: 1.5rem;
+					display: block;
+					inset: auto;
+					align-self: start;
+					width: auto;
+					height: auto;
+					max-height: calc(100vh - 3rem);
+					padding: 0 0.5rem 1rem 0;
+					border: 0;
+					background: transparent;
+				}
+				.docs-sidebar-head {
+					display: none;
+				}
+			}
+			@media (prefers-reduced-motion: no-preference) and (max-width: 63.99rem) {
+				.docs-sidebar {
+					transform: translateX(-100%);
+					transition:
+						transform 0.2s ease,
+						overlay 0.2s allow-discrete,
+						display 0.2s allow-discrete;
+				}
+				.docs-sidebar:popover-open {
+					transform: none;
+				}
+				@starting-style {
+					.docs-sidebar:popover-open {
+						transform: translateX(-100%);
+					}
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				* {
+					transition: none !important;
+					animation: none !important;
+				}
+			}
+			.docs-pager {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+				gap: 0.85rem;
+				margin: 3rem 0 0;
+			}
+			.docs-pager a {
+				display: block;
+				padding: 0.85rem 1.1rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+			}
+			.docs-pager a:hover {
+				border-color: var(--accent-strong);
+			}
+			.docs-pager-next {
+				text-align: right;
+			}
+			.docs-pager .docs-pager-label {
+				display: block;
+				color: var(--accent);
+				font-size: 0.78rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-pager strong {
+				display: block;
+			}
+			.docs-pager a > span:last-child {
+				color: var(--muted);
+				font-size: 0.85rem;
+				line-height: 1.45;
+			}
+			h1 {
+				margin: 0 0 0.5rem;
+				font-size: 2.5rem;
+				letter-spacing: -0.03em;
+			}
+			.badges {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.4rem;
+				margin: 0 0 2rem;
+			}
+			.badges img {
+				vertical-align: middle;
+			}
+			.links {
+				display: grid;
+				gap: 0.85rem;
+				grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+				margin: 0 0 1.5rem;
+			}
+			h2.group {
+				margin: 2rem 0 0.75rem;
+				color: var(--muted);
+				font-size: 0.95rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			a.card {
+				display: block;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+				transition:
+					border-color 0.15s,
+					box-shadow 0.15s;
+			}
+			a.card:hover {
+				border-color: var(--accent-strong);
+				box-shadow: 0 0 36px -10px var(--glow);
+			}
+			a.card strong {
+				display: block;
+				font-size: 1.02rem;
+			}
+			a.card span {
+				color: var(--muted);
+				font-size: 0.875rem;
+				line-height: 1.5;
+			}
+
+			.readme {
+				overflow-wrap: break-word;
+			}
+			.readme h1 {
+				margin: 0 0 1.25rem;
+			}
+			.readme h2 {
+				margin: 3rem 0 1rem;
+				padding-bottom: 0.4rem;
+				border-bottom: 1px solid var(--line);
+				font-size: 1.55rem;
+				letter-spacing: -0.01em;
+			}
+			.readme h3 {
+				margin: 2rem 0 0.75rem;
+				font-size: 1.2rem;
+			}
+			.readme a {
+				color: var(--accent);
+				text-underline-offset: 0.2em;
+			}
+			.readme hr {
+				margin: 3rem 0;
+				border: 0;
+				border-top: 1px solid var(--line);
+			}
+			.readme blockquote {
+				margin: 1.5rem 0;
+				padding: 0.25rem 0 0.25rem 1.25rem;
+				border-left: 3px solid var(--accent-strong);
+				color: var(--muted);
+			}
+			.readme ul,
+			.readme ol {
+				padding-left: 1.4rem;
+			}
+			.readme li {
+				margin: 0.35rem 0;
+			}
+			.readme li::marker {
+				color: var(--accent-strong);
+			}
+			.readme .toc {
+				margin: 1.5rem 0 2rem;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme .toc ol {
+				columns: 2 15rem;
+				margin: 0.5rem 0 0;
+			}
+			.readme code {
+				font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+			}
+			.readme :not(pre) > code {
+				padding: 0.15em 0.4em;
+				border-radius: 0.35rem;
+				background: var(--code-bg);
+				font-size: 0.85em;
+				overflow-wrap: anywhere;
+			}
+			.readme pre {
+				margin: 1.25rem 0;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				overflow-x: auto;
+				background: var(--code-bg);
+				font-size: 0.85rem;
+				line-height: 1.6;
+			}
+			.readme pre code {
+				display: block;
+			}
+
+			.readme .shiki,
+			.readme .shiki span {
+				color: var(--shiki-light);
+				background-color: var(--shiki-light-bg);
+			}
+			@media (prefers-color-scheme: dark) {
+				.readme .shiki,
+				.readme .shiki span {
+					color: var(--shiki-dark);
+					background-color: var(--shiki-dark-bg);
+				}
+			}
+
+			.readme .table {
+				overflow-x: auto;
+				margin: 1.25rem 0;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+			}
+			.readme table {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 0.925rem;
+			}
+			.readme th,
+			.readme td {
+				padding: 0.55rem 0.9rem;
+				border-bottom: 1px solid var(--line);
+				text-align: left;
+				vertical-align: top;
+			}
+			.readme th {
+				background: var(--code-bg);
+				font-weight: 600;
+				white-space: nowrap;
+			}
+			.readme tbody tr:last-child td {
+				border-bottom: 0;
+			}
+			.readme p img {
+				max-width: 100%;
+				vertical-align: middle;
+			}
+			.readme .docs-render {
+				margin: 1.25rem 0;
+				overflow-x: auto;
+				text-align: center;
+			}
+			.readme .docs-render svg {
+				max-width: 100%;
+				height: auto;
+			}
+			.readme details {
+				margin: 1.25rem 0;
+				padding: 0.25rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme summary {
+				margin: 0.5rem 0;
+				font-weight: 600;
+				cursor: pointer;
+			}
+
+			footer {
+				margin-top: 4rem;
+				padding-top: 1.5rem;
+				border-top: 1px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+			}
+			footer a {
+				color: inherit;
+			}
+		</style>
+	</head>
+	<body>
+		<a
+			class="docs-skip"
+			href="#docs-main"
+			>Skip to content</a
+		>
+		<header class="site">
+			<div class="bar">
+				<button
+					type="button"
+					class="docs-menu"
+					popovertarget="docs-sidebar"
+				>
+					Menu
+				</button>
+				<a
+					class="brand"
+					href="index.html"
+				>
+					drangler
+				</a>
+				<details class="menu"><summary>Start</summary><div class="panel"><a href="install.html">Install</a><a href="new-site.html">Start a New Site</a><a href="add-code.html">Add Code</a></div></details>
+				<details class="menu"><summary>Run</summary><div class="panel"><a href="operate.html">Check and Repair</a><a href="upgrade.html">Upgrade</a><a href="domains-mail.html">Domains and Mail</a><a href="bastion.html">Self-Hosting with bastion</a><a href="dashboard.html">Dashboard Commands</a></div></details>
+				<details class="menu"><summary>Migrate</summary><div class="panel"><a href="migrate/preview.html">Preview a Copy</a><a href="migrate/to-workers.html">Move to Drupflare</a><a href="migrate/back-to-server.html">Move Back to a Server</a></div></details>
+				<details class="menu" data-current><summary>Reference</summary><div class="panel"><a href="commands.html" aria-current="page">Commands</a><a href="configuration.html">Configuration</a><a href="errors.html">Errors and Exit Codes</a><a href="api/index.html">API Reference</a></div></details>
+				<a href="https://github.com/drupflare/drangler">GitHub</a>
+			</div>
+		</header>
+		<div class="layout">
+			<div class="docs-sidebar" id="docs-sidebar" popover>
+<div class="docs-sidebar-head"><span>Documentation</span><button type="button" class="docs-close" popovertarget="docs-sidebar" popovertargetaction="hide">Close</button></div>
+<nav class="docs-nav" aria-label="Documentation"><details class="docs-group"><summary>Getting Started</summary><ul><li><a href="index.html">Overview</a></li><li><a href="install.html">Install</a></li><li><a href="new-site.html">Start a New Site</a></li><li><a href="add-code.html">Add Code</a></li></ul></details><details class="docs-group"><summary>Running a Site</summary><ul><li><a href="operate.html">Check and Repair</a></li><li><a href="upgrade.html">Upgrade</a></li><li><a href="domains-mail.html">Domains and Mail</a></li><li><a href="bastion.html">Self-Hosting with bastion</a></li><li><a href="dashboard.html">Dashboard Commands</a></li></ul></details><details class="docs-group"><summary>Moving a Site</summary><ul><li><a href="migrate/preview.html">Preview a Copy</a></li><li><a href="migrate/to-workers.html">Move to Drupflare</a></li><li><a href="migrate/back-to-server.html">Move Back to a Server</a></li></ul></details><details class="docs-group" open><summary>Reference</summary><ul><li><a href="commands.html" aria-current="page">Commands</a><span class="docs-desc">Every command and what it writes.</span></li><li><a href="configuration.html">Configuration</a></li><li><a href="errors.html">Errors and Exit Codes</a></li><li><a href="api/index.html">API Reference</a><span class="docs-desc">The TypeScript modules under src/, generated by TypeDoc.</span></li><li><a class="docs-ext" href="https://docs.drupflare.com" rel="noopener">Worker Documentation<span class="docs-sr"> (external link)</span></a><span class="docs-desc">The architecture of the site drangler manages.</span></li></ul></details></nav>
+</div>
+			<main
+				id="docs-main"
+				tabindex="-1"
+			>
+				
+				<div class="readme">
+					<h1 id="commands">Commands</h1>
+<p>Every drangler command, grouped by what it works on, with what each one writes. Run
+<code>drangler &lt;command&gt; --help</code> for the flags. Add <code>--json</code> to any command to get one JSON object
+on stdout.</p>
+<nav class="toc" aria-label="Contents"><strong>Contents</strong><ol><li><a href="#start-a-site">Start a Site</a></li><li><a href="#run-a-site">Run a Site</a></li><li><a href="#set-up-accounts-and-hostnames">Set Up Accounts and Hostnames</a></li><li><a href="#run-a-site-on-your-own-server">Run a Site on Your Own Server</a></li><li><a href="#develop-a-module">Develop a Module</a></li><li><a href="#use-the-dashboard">Use the Dashboard</a></li><li><a href="#work-with-cloudflare">Work With Cloudflare</a></li><li><a href="#move-a-site">Move a Site</a></li><li><a href="#what-writes-and-where">What Writes and Where</a></li><li><a href="#dry-runs-and-consent">Dry Runs and Consent</a></li></ol></nav><h2 id="start-a-site">Start a Site</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>init</code></td>
+<td>Connect this machine to a site and write down where the answers went.</td>
+</tr>
+<tr>
+<td><code>build</code></td>
+<td>Clone <code>drupflare/worker</code> and build it. <code>--project</code> builds a composer project.</td>
+</tr>
+<tr>
+<td><code>validate</code></td>
+<td>Check that everything <code>dev</code> or <code>deploy</code> needs is in place.</td>
+</tr>
+<tr>
+<td><code>dev</code></td>
+<td>Build if needed, validate, then run a local Drupal under <code>wrangler dev</code>.</td>
+</tr>
+<tr>
+<td><code>deploy</code></td>
+<td>Deploy to your Cloudflare account, or send a Worker project to a dashboard site.</td>
+</tr>
+<tr>
+<td><code>update [worker]</code></td>
+<td>Move a checkout to another drupflare version, and the worker running it.</td>
+</tr>
+<tr>
+<td><code>status [target]</code></td>
+<td>Report what is deployed: plan, generation, header contract, claim state.</td>
+</tr>
+<tr>
+<td><code>doctor</code></td>
+<td>Check the toolchain, the credentials and the config. <code>--source</code> and <code>--site</code> add checks.</td>
+</tr>
+</tbody></table></div>
+<h2 id="run-a-site">Run a Site</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>health [target]</code></td>
+<td>Probe a deployed worker or a VPS Drupal and report what answered.</td>
+</tr>
+<tr>
+<td><code>site claim</code></td>
+<td>Mint the administrator password and the owner token.</td>
+</tr>
+<tr>
+<td><code>site upgrade [target]</code></td>
+<td>Deploy, wait for the replay, then run the update chain.</td>
+</tr>
+<tr>
+<td><code>site updb [target]</code></td>
+<td>Read the Drupal update chain, and drive one step of it.</td>
+</tr>
+<tr>
+<td><code>site invalidate</code></td>
+<td>Purge a site cache, by tag or by bumping the generation.</td>
+</tr>
+<tr>
+<td><code>heal [target]</code></td>
+<td>Report the repair ladder. <code>--release</code> clears a quarantine.</td>
+</tr>
+<tr>
+<td><code>reconcile [target]</code></td>
+<td>Show what the site still owes the shipping pack. <code>--run</code> drives one step.</td>
+</tr>
+<tr>
+<td><code>sweep [target]</code></td>
+<td>Show how much of the site has a stored page. <code>--run</code> takes one sweep step.</td>
+</tr>
+<tr>
+<td><code>audit [target]</code></td>
+<td>Read the owner audit log. <code>--verify</code> recomputes its hash chain.</td>
+</tr>
+<tr>
+<td><code>recover [target]</code></td>
+<td>Read the 30-day recovery window, or schedule a restore with <code>--bookmark</code>.</td>
+</tr>
+<tr>
+<td><code>recover-token [target]</code></td>
+<td>Replace a lost owner token by proving write access to its Cloudflare account.</td>
+</tr>
+</tbody></table></div>
+<h2 id="set-up-accounts-and-hostnames">Set Up Accounts and Hostnames</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>setup cloudflare</code></td>
+<td>Show whether a Cloudflare account grant is connected. <code>--disconnect</code> removes it.</td>
+</tr>
+<tr>
+<td><code>setup mail</code></td>
+<td>Show the sending-domain stage. <code>--apply</code> takes the next step.</td>
+</tr>
+<tr>
+<td><code>setup identity</code></td>
+<td>Read, set (<code>--issuer</code>, <code>--client-id</code>) or clear (<code>--clear</code>) the sign-in provider.</td>
+</tr>
+<tr>
+<td><code>domain add &lt;host&gt;</code></td>
+<td>Map a hostname to the site and add its Custom Domain route.</td>
+</tr>
+<tr>
+<td><code>domain remove &lt;host&gt;</code></td>
+<td>Remove a hostname&#39;s mapping and route.</td>
+</tr>
+<tr>
+<td><code>domain list</code></td>
+<td>List every mapped hostname and every route.</td>
+</tr>
+</tbody></table></div>
+<h2 id="run-a-site-on-your-own-server">Run a Site on Your Own Server</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>bastion deploy &lt;host&gt;</code></td>
+<td>Add a site to a bastion server, or deploy a new version to it, over SSH.</td>
+</tr>
+</tbody></table></div>
+<h2 id="develop-a-module">Develop a Module</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>modify init [dir]</code></td>
+<td>Link a module project to a site.</td>
+</tr>
+<tr>
+<td><code>modify list</code></td>
+<td>List uploaded packages and followed repositories on the site.</td>
+</tr>
+<tr>
+<td><code>modify status</code></td>
+<td>Show what is live on the site, against this disk.</td>
+</tr>
+<tr>
+<td><code>modify diff</code></td>
+<td>Show which files differ, file by file. <code>--against &lt;rev&gt;</code> compares a stored revision.</td>
+</tr>
+<tr>
+<td><code>modify check</code></td>
+<td>Run every check that works before bytes leave the machine.</td>
+</tr>
+<tr>
+<td><code>modify upload</code></td>
+<td>The same as <code>push</code>, for one module project.</td>
+</tr>
+<tr>
+<td><code>modify revisions</code></td>
+<td>List the stored revisions of a package, newest first.</td>
+</tr>
+<tr>
+<td><code>modify activate &lt;rev&gt;</code></td>
+<td>Make a stored revision live.</td>
+</tr>
+<tr>
+<td><code>modify rollback</code></td>
+<td>Activate the revision before the live one.</td>
+</tr>
+<tr>
+<td><code>modify drop &lt;rev&gt;</code></td>
+<td>Delete a stored revision and the files nothing else uses.</td>
+</tr>
+<tr>
+<td><code>modify release --tag</code></td>
+<td>Upload from a tagged commit. Refuses a dirty tree.</td>
+</tr>
+<tr>
+<td><code>modify require &lt;names&gt;</code></td>
+<td>Install a package from a registry. <code>--enable</code> turns it on.</td>
+</tr>
+<tr>
+<td><code>modify enable &lt;names&gt;</code></td>
+<td>Turn modules on, once their files are on the site.</td>
+</tr>
+<tr>
+<td><code>modify dev</code></td>
+<td>Same as <code>dev --modify .</code>.</td>
+</tr>
+</tbody></table></div>
+<h2 id="use-the-dashboard">Use the Dashboard</h2>
+<p>These commands use a dashboard API key. They need no owner token. Run <code>drangler login</code> first.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>login</code>, <code>logout</code>, <code>whoami</code></td>
+<td>Sign in, sign out, and show the account and key in use.</td>
+</tr>
+<tr>
+<td><code>sites list</code>, <code>info</code>, <code>create</code>, <code>upgrade</code></td>
+<td>List, read, create and upgrade sites.</td>
+</tr>
+<tr>
+<td><code>sites rollback</code>, <code>health</code></td>
+<td>Roll back to an earlier release. Read a site&#39;s health tree.</td>
+</tr>
+<tr>
+<td><code>sites link</code>, <code>unlink</code></td>
+<td>Write or remove the dashboard site in <code>drangler.json</code>.</td>
+</tr>
+<tr>
+<td><code>push [path]</code>, <code>sites push</code></td>
+<td>Make a site&#39;s Drupal custom code match a folder.</td>
+</tr>
+<tr>
+<td><code>sites revisions</code>, <code>revert</code></td>
+<td>List the code history, or put an earlier revision back.</td>
+</tr>
+<tr>
+<td><code>sites rename</code>, <code>cleanup</code></td>
+<td>Rename a site found on a box, or clean up after a failed create.</td>
+</tr>
+<tr>
+<td><code>ops list</code>, <code>watch</code>, <code>retry</code></td>
+<td>List, follow and retry dashboard operations.</td>
+</tr>
+<tr>
+<td><code>backups list</code>, <code>create</code>, <code>verify</code>, <code>restore</code>, <code>export</code></td>
+<td>Manage backups of a site.</td>
+</tr>
+<tr>
+<td><code>restore-points list</code>, <code>restore</code></td>
+<td>Show saved copies and the recovery window. Restore is in the dashboard.</td>
+</tr>
+<tr>
+<td><code>modules search</code>, <code>check</code>, <code>install</code>, <code>enable</code>, <code>remove</code>, <code>theme-default</code></td>
+<td>Manage Drupal modules and themes.</td>
+</tr>
+<tr>
+<td><code>config get</code>, <code>set</code>, <code>history</code>, <code>revert</code></td>
+<td>Read and change runtime settings.</td>
+</tr>
+<tr>
+<td><code>environments list</code>, <code>create</code>, <code>delete</code></td>
+<td>Manage staging and dev copies.</td>
+</tr>
+<tr>
+<td><code>previews list</code>, <code>create</code>, <code>delete</code></td>
+<td>Manage temporary previews.</td>
+</tr>
+<tr>
+<td><code>remotes list</code>, <code>pull</code></td>
+<td>List attached repositories and pull one.</td>
+</tr>
+<tr>
+<td><code>budget get</code>, <code>set</code>, <code>usage</code></td>
+<td>Read and set the spend budget, and read usage.</td>
+</tr>
+<tr>
+<td><code>domains list</code>, <code>attach</code>, <code>release</code></td>
+<td>List a site&#39;s domains. <code>attach</code> and <code>release</code> print the dashboard link.</td>
+</tr>
+<tr>
+<td><code>keys list</code></td>
+<td>List the organization&#39;s API keys. Secrets are never shown.</td>
+</tr>
+</tbody></table></div>
+<h2 id="work-with-cloudflare">Work With Cloudflare</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>cf whoami</code></td>
+<td>Show which Cloudflare credential drangler would use.</td>
+</tr>
+<tr>
+<td><code>cf plane</code></td>
+<td>Show which plane the credential reaches, and what it cannot do.</td>
+</tr>
+<tr>
+<td><code>cf workers</code></td>
+<td>List the account&#39;s Workers. <code>--save</code> and <code>--compare</code> track a baseline.</td>
+</tr>
+<tr>
+<td><code>cf cpu &lt;capture&gt;</code></td>
+<td>Summarize a <code>wrangler tail</code> capture. Refuses a capture it cannot trust.</td>
+</tr>
+<tr>
+<td><code>cf deploy &lt;worker&gt;</code></td>
+<td>Upload a built Worker. The module set is replaced whole.</td>
+</tr>
+<tr>
+<td><code>cf delete &lt;worker&gt;</code></td>
+<td>Delete a Worker.</td>
+</tr>
+<tr>
+<td><code>cf fork &lt;src&gt; &lt;dest&gt;</code></td>
+<td>Copy a Worker&#39;s configuration onto a new name.</td>
+</tr>
+<tr>
+<td><code>cf settings</code>, <code>bindings</code></td>
+<td>Show a Worker&#39;s compatibility settings, tags and bindings.</td>
+</tr>
+<tr>
+<td><code>cf secret &lt;worker&gt; &lt;action&gt;</code></td>
+<td>List, set or remove a secret. Values are never printed.</td>
+</tr>
+<tr>
+<td><code>cf assets &lt;worker&gt;</code></td>
+<td>Upload a whole asset tree. A path left out of it is deleted.</td>
+</tr>
+<tr>
+<td><code>cf versions</code>, <code>rollback</code></td>
+<td>List the versions the platform holds, or point a Worker at one.</td>
+</tr>
+</tbody></table></div>
+<h2 id="move-a-site">Move a Site</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>preview</code></td>
+<td>Make a working duplicate of a VPS site. Every command sent to the VPS is read-only.</td>
+</tr>
+<tr>
+<td><code>migrate survey</code></td>
+<td>Read a VPS Drupal over SSH: versions, database, modules and files.</td>
+</tr>
+<tr>
+<td><code>migrate plan</code></td>
+<td>Score a survey and order the work, in either direction.</td>
+</tr>
+<tr>
+<td><code>migrate eligibility</code></td>
+<td>Say whether this site can move in a direction today, and what would change.</td>
+</tr>
+<tr>
+<td><code>migrate export</code></td>
+<td>Pull a deployed site&#39;s database through <code>/export</code>.</td>
+</tr>
+<tr>
+<td><code>migrate convert</code></td>
+<td>Convert a dump between MySQL and SQLite, or PostgreSQL into SQLite.</td>
+</tr>
+<tr>
+<td><code>migrate install</code></td>
+<td>Land a migrated database or asset in a workspace, with a backup.</td>
+</tr>
+<tr>
+<td><code>migrate delta</code></td>
+<td>Produce the second dump table set, and the re-seed step.</td>
+</tr>
+<tr>
+<td><code>migrate cutover</code></td>
+<td>List the steps a person confirms before the switch.</td>
+</tr>
+<tr>
+<td><code>migrate files</code></td>
+<td>Write the managed files from a dump back onto a filesystem.</td>
+</tr>
+<tr>
+<td><code>migrate restore</code></td>
+<td>Put a backup set back where it came from.</td>
+</tr>
+<tr>
+<td><code>secrets scan &lt;paths...&gt;</code></td>
+<td>Find credentials in a dump, a <code>settings.php</code> or a tree, without printing them.</td>
+</tr>
+</tbody></table></div>
+<h2 id="what-writes-and-where">What Writes and Where</h2>
+<p>Most commands only read. These write:</p>
+<ul>
+<li><strong>A local workspace.</strong> <code>build</code>, <code>migrate install</code> and <code>update</code> write to the workspace. <code>build --project</code> without <code>--dry-run</code> also uploads to the site.</li>
+<li><strong>Your Cloudflare account.</strong> <code>dev</code> and <code>deploy</code> hand the terminal to your own <code>wrangler</code>.
+<code>domain add</code> and <code>domain remove</code> edit the workspace&#39;s <code>wrangler.jsonc</code> and write the worker&#39;s
+<code>CONFIG_KV</code> through your <code>wrangler</code>. <code>setup mail --apply</code> and <code>setup cloudflare --disconnect</code>
+change the account too.</li>
+<li><strong>A live site, with the owner token.</strong> <code>site</code>, <code>heal --release</code>, <code>modify</code>, <code>reconcile --run</code> and
+<code>sweep --run</code> write to the site.</li>
+<li><strong>Your own server.</strong> <code>bastion deploy</code> runs <code>bastion</code> on it over SSH.</li>
+<li><strong>A dashboard site, with an API key.</strong> <code>sites create</code>, <code>sites upgrade</code>, <code>sites rollback</code>,
+<code>push</code>, <code>deploy --to</code>, <code>sites revert</code>, <code>ops retry</code> and the owner commands. <code>sites link</code> and
+<code>sites unlink</code> write the project&#39;s <code>drangler.json</code>.</li>
+</ul>
+<p>Nothing in drangler deletes a file or a directory on your machine.</p>
+<h2 id="dry-runs-and-consent">Dry Runs and Consent</h2>
+<p><strong><code>--dry-run</code></strong> prints the plan and sends nothing. On <code>sites</code> commands it prints the request and
+leaves the <code>{site}</code> placeholder in the path. A dry run still reads local files, so it can show you
+what a push would send.</p>
+<p><strong>Nothing live changes without your confirmation.</strong> In a terminal, drangler says what the command
+will do and waits for <code>y</code> or <code>n</code>. In a script or CI there&#39;s nobody to ask, so the command stops.
+Pass <code>--yes</code> (or <code>-y</code>) to confirm in advance.</p>
+<p>These commands ask:</p>
+<ul>
+<li><strong>Deploys:</strong> <code>deploy</code>, <code>update &lt;worker&gt;</code>, <code>site upgrade</code>, <code>cf deploy</code>, <code>cf assets</code>, <code>cf fork</code>,
+<code>cf rollback</code></li>
+<li><strong>A live site:</strong> <code>site claim</code>, <code>site updb --step</code> and <code>--steps</code>, <code>site invalidate</code>,
+<code>reconcile --run</code> and <code>--all</code>, <code>sweep --run</code>, <code>modify release</code>, <code>require</code> and <code>enable</code>,
+<code>build --project</code></li>
+<li><strong>A site&#39;s code:</strong> <code>push</code>, and its aliases <code>sites push</code> and <code>modify upload</code></li>
+<li><strong>Accounts and access:</strong> <code>recover-token</code>, <code>setup cloudflare --disconnect</code>, <code>setup mail --apply</code>,
+<code>setup identity --issuer</code> and <code>--clear</code>, <code>domain add</code>, <code>domain remove</code></li>
+<li><strong>Removals and secrets:</strong> <code>cf delete</code>, <code>cf secret put</code> and <code>delete</code></li>
+<li><strong>Dashboard:</strong> <code>ops retry</code></li>
+</ul>
+<p>A <code>wrangler dev</code> site on your own machine is not live, so the site commands don&#39;t ask for
+<code>localhost</code>.</p>
+<p>These commands need <code>--yes</code> even in a terminal: <code>recover --bookmark</code>, <code>heal</code> repairs,
+<code>bastion deploy</code>, <code>modify activate</code>, <code>rollback</code> and <code>drop</code>, and the dashboard commands that change a
+site, such as <code>sites upgrade</code>, <code>config set</code> and <code>backups restore</code>.</p>
+				</div>
+				<nav class="docs-pager" aria-label="Previous and next pages"><a rel="prev" class="docs-pager-prev" href="migrate/back-to-server.html"><span class="docs-pager-label">Previous</span><strong>Move Back to a Server</strong><span>Export a site and its files and load them on your own server.</span></a><a rel="next" class="docs-pager-next" href="configuration.html"><span class="docs-pager-label">Next</span><strong>Configuration</strong><span>Global flags, config files, environment variables and workspaces.</span></a></nav>
+			</main>
+		</div>
+		<footer>
+			<a href="https://github.com/drupflare/drangler">github.com/drupflare/drangler</a>
+		</footer>
+		<script
+			src="render.js"
+			defer
+		></script>
+	</body>
+</html>

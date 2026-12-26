@@ -1,0 +1,953 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1"
+		/>
+		<title>Dashboard Commands - drangler</title>
+		<meta
+			name="description"
+			content="Sign in to the Drupflare dashboard and manage its sites from a terminal."
+		/>
+		<link
+			rel="canonical"
+			href="https://cli.drupflare.com/dashboard.html"
+		/>
+		<meta
+			property="og:type"
+			content="website"
+		/>
+		<meta
+			property="og:site_name"
+			content="drangler"
+		/>
+		<meta
+			property="og:url"
+			content="https://cli.drupflare.com/dashboard.html"
+		/>
+		<meta
+			property="og:title"
+			content="Dashboard Commands - drangler"
+		/>
+		<meta
+			property="og:description"
+			content="Sign in to the Drupflare dashboard and manage its sites from a terminal."
+		/>
+		<style>
+			:root {
+				color-scheme: light dark;
+				--fg: #1a1510;
+				--muted: #6a5f52;
+				--bg: #fffdfa;
+				--card: #ffffff;
+				--line: #ece3d8;
+				--accent: #0f766e;
+				--accent-strong: #14b8a6;
+				--glow: color-mix(in oklab, #14b8a6 18%, transparent);
+				--code-bg: #f8f2ea;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--fg: #f3ede5;
+					--muted: #b0a494;
+					--bg: #100d09;
+					--card: #181410;
+					--line: #2c251c;
+					--accent: #5eead4;
+					--accent-strong: #2dd4bf;
+					--glow: color-mix(in oklab, #2dd4bf 22%, transparent);
+					--code-bg: #1d1812;
+				}
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				padding: 0 1.5rem 6rem;
+				background:
+					radial-gradient(60rem 30rem at 50% -10rem, var(--glow), transparent 70%),
+					var(--bg);
+				color: var(--fg);
+				font:
+					16px/1.7 ui-sans-serif,
+					system-ui,
+					-apple-system,
+					Segoe UI,
+					Roboto,
+					sans-serif;
+			}
+			.layout,
+			.site .bar,
+			footer {
+				max-width: 78rem;
+				margin: 0 auto;
+			}
+			main {
+				min-width: 0;
+				max-width: 52rem;
+			}
+			main:focus {
+				outline: none;
+			}
+			.docs-skip {
+				position: absolute;
+				left: 1rem;
+				top: -4rem;
+				z-index: 30;
+				padding: 0.5rem 1rem;
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--accent);
+			}
+			.docs-skip:focus {
+				top: 0.5rem;
+			}
+			.docs-sr {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				overflow: hidden;
+				clip-path: inset(50%);
+				white-space: nowrap;
+			}
+			:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: 2px;
+			}
+			.site {
+				margin: 0 -1.5rem 3rem;
+				padding: 0.75rem 1.5rem;
+				border-bottom: 1px solid var(--line);
+			}
+			.site .bar {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 0.25rem 1.25rem;
+			}
+			.site .brand {
+				display: flex;
+				align-items: center;
+				gap: 0.5rem;
+				margin-right: auto;
+				font-weight: 700;
+				letter-spacing: -0.01em;
+			}
+			.site .brand img {
+				width: 1.75rem;
+				height: 1.75rem;
+			}
+			.site a {
+				color: var(--muted);
+				font-size: 0.925rem;
+				text-decoration: none;
+			}
+			.site a:hover,
+			.site a[aria-current] {
+				color: var(--accent);
+			}
+			.site a.brand {
+				color: var(--fg);
+				font-size: 1.05rem;
+			}
+			.site .menu {
+				position: relative;
+			}
+			.site .menu summary {
+				color: var(--muted);
+				font-size: 0.925rem;
+				list-style: none;
+				cursor: pointer;
+			}
+			.site .menu summary::-webkit-details-marker {
+				display: none;
+			}
+			.site .menu summary::after {
+				content: ' \25BE';
+				font-size: 0.75em;
+			}
+			.site .menu summary:hover,
+			.site .menu[open] summary,
+			.site .menu[data-current] summary {
+				color: var(--accent);
+			}
+			.site .menu .panel {
+				position: absolute;
+				z-index: 10;
+				top: 1.9rem;
+				left: -0.75rem;
+				display: flex;
+				flex-direction: column;
+				min-width: 12rem;
+				padding: 0.5rem;
+				border: 1px solid var(--line);
+				border-radius: 0.7rem;
+				background: var(--card);
+				box-shadow: 0 0.75rem 2rem var(--glow);
+			}
+			.site .menu .panel a {
+				padding: 0.4rem 0.75rem;
+				border-radius: 0.4rem;
+			}
+			.site .menu .panel a:hover {
+				background: var(--code-bg);
+			}
+			.docs-menu,
+			.docs-close {
+				padding: 0.3rem 0.8rem;
+				border: 1px solid var(--line);
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--fg);
+				font: inherit;
+				font-size: 0.9rem;
+				cursor: pointer;
+			}
+			.docs-sidebar {
+				inset: 0 auto 0 0;
+				width: min(22rem, 88vw);
+				height: 100%;
+				max-height: none;
+				margin: 0;
+				padding: 1rem 1.25rem 2rem;
+				border: 0;
+				border-right: 1px solid var(--line);
+				overflow-y: auto;
+				background: var(--card);
+				color: var(--fg);
+			}
+			.docs-sidebar::backdrop {
+				background: rgb(0 0 0 / 0.45);
+			}
+			.docs-sidebar-head {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				margin-bottom: 1rem;
+				font-weight: 700;
+			}
+			.docs-nav details {
+				margin: 0;
+			}
+			.docs-nav summary {
+				padding: 0.35rem 0;
+				list-style: none;
+				cursor: pointer;
+			}
+			.docs-nav summary::-webkit-details-marker {
+				display: none;
+			}
+			.docs-nav summary::before {
+				content: '\25B8';
+				display: inline-block;
+				width: 1rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+			}
+			.docs-nav details[open] > summary::before {
+				content: '\25BE';
+			}
+			.docs-group > summary {
+				margin-top: 0.5rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-section {
+				margin-left: 0.75rem;
+			}
+			.docs-section > summary {
+				font-size: 0.9rem;
+				font-weight: 600;
+			}
+			.docs-nav ul {
+				margin: 0 0 0.5rem;
+				padding: 0 0 0 1rem;
+				list-style: none;
+			}
+			.docs-nav li {
+				margin: 0;
+			}
+			.docs-nav li a {
+				display: block;
+				padding: 0.25rem 0.6rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+				line-height: 1.4;
+				text-decoration: none;
+			}
+			.docs-nav li a:hover {
+				color: var(--accent);
+			}
+			.docs-nav li a[aria-current] {
+				border-left-color: var(--accent-strong);
+				color: var(--accent);
+				font-weight: 600;
+			}
+			.docs-nav .docs-ext::after {
+				content: ' \2197';
+				font-size: 0.8em;
+			}
+			.docs-desc {
+				display: block;
+				padding: 0 0.6rem 0.4rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.78rem;
+				line-height: 1.4;
+			}
+			@media (min-width: 64rem) {
+				.layout {
+					display: grid;
+					grid-template-columns: 17rem minmax(0, 1fr);
+					gap: 3rem;
+				}
+				.docs-menu,
+				.docs-close {
+					display: none;
+				}
+				.docs-sidebar {
+					position: sticky;
+					top: 1.5rem;
+					display: block;
+					inset: auto;
+					align-self: start;
+					width: auto;
+					height: auto;
+					max-height: calc(100vh - 3rem);
+					padding: 0 0.5rem 1rem 0;
+					border: 0;
+					background: transparent;
+				}
+				.docs-sidebar-head {
+					display: none;
+				}
+			}
+			@media (prefers-reduced-motion: no-preference) and (max-width: 63.99rem) {
+				.docs-sidebar {
+					transform: translateX(-100%);
+					transition:
+						transform 0.2s ease,
+						overlay 0.2s allow-discrete,
+						display 0.2s allow-discrete;
+				}
+				.docs-sidebar:popover-open {
+					transform: none;
+				}
+				@starting-style {
+					.docs-sidebar:popover-open {
+						transform: translateX(-100%);
+					}
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				* {
+					transition: none !important;
+					animation: none !important;
+				}
+			}
+			.docs-pager {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+				gap: 0.85rem;
+				margin: 3rem 0 0;
+			}
+			.docs-pager a {
+				display: block;
+				padding: 0.85rem 1.1rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+			}
+			.docs-pager a:hover {
+				border-color: var(--accent-strong);
+			}
+			.docs-pager-next {
+				text-align: right;
+			}
+			.docs-pager .docs-pager-label {
+				display: block;
+				color: var(--accent);
+				font-size: 0.78rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-pager strong {
+				display: block;
+			}
+			.docs-pager a > span:last-child {
+				color: var(--muted);
+				font-size: 0.85rem;
+				line-height: 1.45;
+			}
+			h1 {
+				margin: 0 0 0.5rem;
+				font-size: 2.5rem;
+				letter-spacing: -0.03em;
+			}
+			.badges {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.4rem;
+				margin: 0 0 2rem;
+			}
+			.badges img {
+				vertical-align: middle;
+			}
+			.links {
+				display: grid;
+				gap: 0.85rem;
+				grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+				margin: 0 0 1.5rem;
+			}
+			h2.group {
+				margin: 2rem 0 0.75rem;
+				color: var(--muted);
+				font-size: 0.95rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			a.card {
+				display: block;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+				transition:
+					border-color 0.15s,
+					box-shadow 0.15s;
+			}
+			a.card:hover {
+				border-color: var(--accent-strong);
+				box-shadow: 0 0 36px -10px var(--glow);
+			}
+			a.card strong {
+				display: block;
+				font-size: 1.02rem;
+			}
+			a.card span {
+				color: var(--muted);
+				font-size: 0.875rem;
+				line-height: 1.5;
+			}
+
+			.readme {
+				overflow-wrap: break-word;
+			}
+			.readme h1 {
+				margin: 0 0 1.25rem;
+			}
+			.readme h2 {
+				margin: 3rem 0 1rem;
+				padding-bottom: 0.4rem;
+				border-bottom: 1px solid var(--line);
+				font-size: 1.55rem;
+				letter-spacing: -0.01em;
+			}
+			.readme h3 {
+				margin: 2rem 0 0.75rem;
+				font-size: 1.2rem;
+			}
+			.readme a {
+				color: var(--accent);
+				text-underline-offset: 0.2em;
+			}
+			.readme hr {
+				margin: 3rem 0;
+				border: 0;
+				border-top: 1px solid var(--line);
+			}
+			.readme blockquote {
+				margin: 1.5rem 0;
+				padding: 0.25rem 0 0.25rem 1.25rem;
+				border-left: 3px solid var(--accent-strong);
+				color: var(--muted);
+			}
+			.readme ul,
+			.readme ol {
+				padding-left: 1.4rem;
+			}
+			.readme li {
+				margin: 0.35rem 0;
+			}
+			.readme li::marker {
+				color: var(--accent-strong);
+			}
+			.readme .toc {
+				margin: 1.5rem 0 2rem;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme .toc ol {
+				columns: 2 15rem;
+				margin: 0.5rem 0 0;
+			}
+			.readme code {
+				font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+			}
+			.readme :not(pre) > code {
+				padding: 0.15em 0.4em;
+				border-radius: 0.35rem;
+				background: var(--code-bg);
+				font-size: 0.85em;
+				overflow-wrap: anywhere;
+			}
+			.readme pre {
+				margin: 1.25rem 0;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				overflow-x: auto;
+				background: var(--code-bg);
+				font-size: 0.85rem;
+				line-height: 1.6;
+			}
+			.readme pre code {
+				display: block;
+			}
+
+			.readme .shiki,
+			.readme .shiki span {
+				color: var(--shiki-light);
+				background-color: var(--shiki-light-bg);
+			}
+			@media (prefers-color-scheme: dark) {
+				.readme .shiki,
+				.readme .shiki span {
+					color: var(--shiki-dark);
+					background-color: var(--shiki-dark-bg);
+				}
+			}
+
+			.readme .table {
+				overflow-x: auto;
+				margin: 1.25rem 0;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+			}
+			.readme table {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 0.925rem;
+			}
+			.readme th,
+			.readme td {
+				padding: 0.55rem 0.9rem;
+				border-bottom: 1px solid var(--line);
+				text-align: left;
+				vertical-align: top;
+			}
+			.readme th {
+				background: var(--code-bg);
+				font-weight: 600;
+				white-space: nowrap;
+			}
+			.readme tbody tr:last-child td {
+				border-bottom: 0;
+			}
+			.readme p img {
+				max-width: 100%;
+				vertical-align: middle;
+			}
+			.readme .docs-render {
+				margin: 1.25rem 0;
+				overflow-x: auto;
+				text-align: center;
+			}
+			.readme .docs-render svg {
+				max-width: 100%;
+				height: auto;
+			}
+			.readme details {
+				margin: 1.25rem 0;
+				padding: 0.25rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme summary {
+				margin: 0.5rem 0;
+				font-weight: 600;
+				cursor: pointer;
+			}
+
+			footer {
+				margin-top: 4rem;
+				padding-top: 1.5rem;
+				border-top: 1px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+			}
+			footer a {
+				color: inherit;
+			}
+		</style>
+	</head>
+	<body>
+		<a
+			class="docs-skip"
+			href="#docs-main"
+			>Skip to content</a
+		>
+		<header class="site">
+			<div class="bar">
+				<button
+					type="button"
+					class="docs-menu"
+					popovertarget="docs-sidebar"
+				>
+					Menu
+				</button>
+				<a
+					class="brand"
+					href="index.html"
+				>
+					drangler
+				</a>
+				<details class="menu"><summary>Start</summary><div class="panel"><a href="install.html">Install</a><a href="new-site.html">Start a New Site</a><a href="add-code.html">Add Code</a></div></details>
+				<details class="menu" data-current><summary>Run</summary><div class="panel"><a href="operate.html">Check and Repair</a><a href="upgrade.html">Upgrade</a><a href="domains-mail.html">Domains and Mail</a><a href="bastion.html">Self-Hosting with bastion</a><a href="dashboard.html" aria-current="page">Dashboard Commands</a></div></details>
+				<details class="menu"><summary>Migrate</summary><div class="panel"><a href="migrate/preview.html">Preview a Copy</a><a href="migrate/to-workers.html">Move to Drupflare</a><a href="migrate/back-to-server.html">Move Back to a Server</a></div></details>
+				<details class="menu"><summary>Reference</summary><div class="panel"><a href="commands.html">Commands</a><a href="configuration.html">Configuration</a><a href="errors.html">Errors and Exit Codes</a><a href="api/index.html">API Reference</a></div></details>
+				<a href="https://github.com/drupflare/drangler">GitHub</a>
+			</div>
+		</header>
+		<div class="layout">
+			<div class="docs-sidebar" id="docs-sidebar" popover>
+<div class="docs-sidebar-head"><span>Documentation</span><button type="button" class="docs-close" popovertarget="docs-sidebar" popovertargetaction="hide">Close</button></div>
+<nav class="docs-nav" aria-label="Documentation"><details class="docs-group"><summary>Getting Started</summary><ul><li><a href="index.html">Overview</a></li><li><a href="install.html">Install</a></li><li><a href="new-site.html">Start a New Site</a></li><li><a href="add-code.html">Add Code</a></li></ul></details><details class="docs-group" open><summary>Running a Site</summary><ul><li><a href="operate.html">Check and Repair</a></li><li><a href="upgrade.html">Upgrade</a></li><li><a href="domains-mail.html">Domains and Mail</a></li><li><a href="bastion.html">Self-Hosting with bastion</a></li><li><a href="dashboard.html" aria-current="page">Dashboard Commands</a><span class="docs-desc">Sign in to the Drupflare dashboard and manage its sites from a terminal.</span></li></ul></details><details class="docs-group"><summary>Moving a Site</summary><ul><li><a href="migrate/preview.html">Preview a Copy</a></li><li><a href="migrate/to-workers.html">Move to Drupflare</a></li><li><a href="migrate/back-to-server.html">Move Back to a Server</a></li></ul></details><details class="docs-group"><summary>Reference</summary><ul><li><a href="commands.html">Commands</a></li><li><a href="configuration.html">Configuration</a></li><li><a href="errors.html">Errors and Exit Codes</a></li><li><a href="api/index.html">API Reference</a><span class="docs-desc">The TypeScript modules under src/, generated by TypeDoc.</span></li><li><a class="docs-ext" href="https://docs.drupflare.com" rel="noopener">Worker Documentation<span class="docs-sr"> (external link)</span></a><span class="docs-desc">The architecture of the site drangler manages.</span></li></ul></details></nav>
+</div>
+			<main
+				id="docs-main"
+				tabindex="-1"
+			>
+				
+				<div class="readme">
+					<h1 id="dashboard-commands">Dashboard Commands</h1>
+<p>Sign in to the Drupflare dashboard, then list, create, upgrade and roll back sites from a terminal.
+These commands use an API key. They need no owner token and no project checkout.</p>
+<p><code>drangler site</code> is the other path. It talks to one site directly with that site&#39;s owner token. See
+<a href="commands.html">Commands</a> for both groups.</p>
+<nav class="toc" aria-label="Contents"><strong>Contents</strong><ol><li><a href="#sign-in">Sign In</a></li><li><a href="#sites">Sites</a></li><li><a href="#operations">Operations</a></li><li><a href="#link-a-project">Link a Project</a></li><li><a href="#push-code">Push Code</a></li><li><a href="#deploy-a-worker-project">Deploy a Worker Project</a></li><li><a href="#owner-commands">Owner Commands</a></li><li><a href="#what-a-key-cannot-do">What a Key Cannot Do</a></li><li><a href="#exit-codes">Exit Codes</a></li><li><a href="#check-the-setup">Check the Setup</a></li></ol></nav><h2 id="sign-in">Sign In</h2>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> login</span></span></code></pre><p>Your browser opens. Choose the organization, approve the permissions, and pick how long the key
+lasts. The default is 30 days. drangler stores an API key named for your machine, limited to that
+organization and those permissions. The key appears on the dashboard&#39;s API Keys page as a connected
+app.</p>
+<p>Nothing is stored if you cancel, or if the sign-in takes longer than five minutes.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--no-browser</code></td>
+<td>Print the sign-in address on stderr instead of opening a browser.</td>
+</tr>
+<tr>
+<td><code>--scope &lt;scopes...&gt;</code></td>
+<td>The permissions to ask for, separated by spaces or commas.</td>
+</tr>
+<tr>
+<td><code>--org &lt;id&gt;</code></td>
+<td>The organization to ask for. You still choose it in the browser.</td>
+</tr>
+<tr>
+<td><code>--api-key &lt;key&gt;</code></td>
+<td>Store this key instead of signing in. <code>DRUPFLARE_API_KEY</code> does the same.</td>
+</tr>
+<tr>
+<td><code>--dashboard-url</code></td>
+<td>A different dashboard. Also <code>DRUPFLARE_DASHBOARD_URL</code>.</td>
+</tr>
+</tbody></table></div>
+<p>Without <code>--scope</code>, <code>login</code> asks for permission to read, create, update and roll back sites, and to
+read and retry operations. Untick any of them in the browser. A key you paste with <code>--api-key</code> is
+checked against the dashboard before it is stored.</p>
+<p>Check the result with:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> whoami</span></span></code></pre><p><code>whoami</code> shows the account, the organization, the key&#39;s name, its scopes and its expiry. The key
+itself appears only in shortened form, such as <code>dfk_ab12...</code>.</p>
+<p>To sign out, run:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> logout</span></span></code></pre><p><code>logout</code> revokes the key and deletes every local copy. If the dashboard cannot be reached, the local
+copies are still deleted, and the command says so. When a key has expired, a command stops and asks
+you to run <code>drangler login</code> again.</p>
+<h3 id="access-service-token">Access Service Token</h3>
+<p>A dashboard behind Cloudflare Access rejects plain requests before the dashboard sees them. Set
+<code>CF_ACCESS_CLIENT_ID</code> and <code>CF_ACCESS_CLIENT_SECRET</code> to an Access service token. drangler then sends
+both headers on every call to that dashboard, and on no other host. If only one of the two is set,
+drangler sends neither.</p>
+<h2 id="sites">Sites</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Dashboard route</th>
+<th>Needs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>sites list</code></td>
+<td><code>GET /api/v1/orgs/{org}/sites</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>sites info &lt;site&gt;</code></td>
+<td><code>GET /api/v1/sites/{id}</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>sites create --name &lt;name&gt;</code></td>
+<td><code>POST /api/v1/orgs/{org}/sites</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>sites upgrade &lt;site&gt;</code></td>
+<td><code>POST /api/v1/orgs/{org}/sites/{id}/upgrade</code></td>
+<td><code>--yes</code></td>
+</tr>
+<tr>
+<td><code>sites rollback &lt;site&gt; --release</code></td>
+<td><code>GET .../rollback-check</code>, then <code>POST .../rollback</code></td>
+<td><code>--yes</code></td>
+</tr>
+<tr>
+<td><code>sites health &lt;site&gt;</code></td>
+<td><code>GET /api/v1/orgs/{org}/sites/{id}/health</code></td>
+<td></td>
+</tr>
+</tbody></table></div>
+<p>A site argument is either an ID or a name. A key belongs to one organization, so you rarely need
+<code>--org</code>. If a key reaches more than one organization, drangler asks for <code>--org</code>.</p>
+<p>Create, upgrade and roll back start an operation. The command prints the operation ID and the
+<code>ops watch</code> command to follow it. Add <code>--wait</code> to follow the operation to the end.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> sites</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> create</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --name</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> "Campus News"</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --template</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> news</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --wait</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> sites</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> upgrade</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> campus-news</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --yes</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --wait</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> sites</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> rollback</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> campus-news</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --release</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> 2026.10.3</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --yes</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> sites</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> health</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> campus-news</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --json</span></span></code></pre><p><code>--wait-timeout &lt;ms&gt;</code> sets how long <code>--wait</code> follows an operation. The default is 600000. <code>--interval &lt;ms&gt;</code> sets the first pause between reads. The pause grows by half each round, up to 10 seconds.</p>
+<p><code>--dry-run</code> prints the request and sends nothing.</p>
+<p>Every command that starts an operation sends an <code>Idempotency-Key</code>. drangler retries a <code>429</code>
+after its <code>Retry-After</code>, up to three times. It retries a read after a network error, twice. It never
+retries a write after a network error, because the write may have run. Check the state with
+<code>ops list</code> first.</p>
+<h2 id="operations">Operations</h2>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> ops</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> list</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> campus-news</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> ops</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> watch</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> &#x3C;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">i</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">d</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">></span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> ops</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> retry</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> &#x3C;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">i</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">d</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">></span></span></code></pre><p><code>ops list</code> shows a site&#39;s operations, newest first. The dashboard lists operations per site, so
+<code>ops list</code> needs one. <code>ops watch</code> follows an operation until it ends. <code>ops retry</code> starts a failed
+operation again as a new one.</p>
+<h2 id="link-a-project">Link a Project</h2>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> sites</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> link</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> campus-news</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> sites</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> unlink</span></span></code></pre><p><code>sites link</code> looks up the site and writes its ID and organization into <code>drangler.json</code>. It also
+writes the dashboard address when that address is not the default. The key is never written there.</p>
+<p>After you link, every <code>sites</code>, <code>ops</code> and owner command uses the linked site when you name none. A
+site named on the command line wins over the link. <code>sites unlink</code> removes the block and keeps the
+rest of the file.</p>
+<h2 id="push-code">Push Code</h2>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> push</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --dry-run</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> push</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --yes</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --wait</span></span></code></pre><p><code>push</code> makes the site&#39;s code match a folder. It takes a single module or theme, or a Drupal project
+with <code>modules/custom</code>, <code>themes/custom</code> or <code>profiles/custom</code>, also under <code>web/</code>. In a linked project
+it goes through the dashboard. Anywhere else it goes to <code>--site</code> with the site&#39;s owner token; see
+<a href="add-code.html">Add Code</a>. <code>sites push</code> and <code>modify upload</code> are the same command.</p>
+<p>Each module, theme or profile is sent whole. A file the site holds but your folder lacks is removed
+from the site, and a module your folder does not contain is left alone. Tests and other files the
+site cannot mount are left out. Through the dashboard, a module with more than 500 files or more
+than 1 MiB of JSON is refused, and so is a file that is not UTF-8 text. <code>--only &lt;name...&gt;</code> pushes
+some modules. <code>--message</code> sets the note kept in the code history.</p>
+<p>A real push asks for confirmation, or takes <code>--yes</code>. It reads the code history first, to show what
+the site runs now, and it checks that the site kind matches the project.</p>
+<p>A site has one source of code. When a repository is connected to it, <code>push</code> refuses and names the
+repository; commit there, and the site pulls the change.</p>
+<h2 id="deploy-a-worker-project">Deploy a Worker Project</h2>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> deploy</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --to</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> campus-app</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --dry-run</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> deploy</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --to</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> campus-app</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --yes</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --wait</span></span></code></pre><p><code>deploy</code> sends a Worker project to a <code>custom</code> site when you name one with <code>--to</code>, or when the folder
+is linked to a site and holds a <code>wrangler.jsonc</code> or <code>wrangler.json</code>. <code>--project &lt;dir&gt;</code> picks another
+folder. A <code>drupflare/worker</code> checkout still deploys to your own Cloudflare account.</p>
+<p>drangler sends the config, <code>main</code>, the folder that holds <code>main</code>, and the folder named by
+<code>assets.directory</code>, as one <code>.tar.gz</code>. It never includes <code>node_modules</code>, <code>.git</code>, <code>.wrangler</code>, <code>.env*</code>
+or <code>.dev.vars*</code>. The archive can be up to 16 MiB, or 40 MiB unpacked with 20,000 files; a larger
+build is refused before it uploads. The dashboard checks the bundle, and a blocking finding stops
+the deploy. The earlier bundle stays in the code history.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> sites</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> revisions</span><span style="--shiki-light:#6A737D;--shiki-dark:#6A737D"> # the code history, newest first</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> sites</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> revert</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> rev_...</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --yes</span></span></code></pre><p><code>sites revert</code> puts an earlier edit or release back.</p>
+<h2 id="owner-commands">Owner Commands</h2>
+<p>These commands act on one site. Pick it with <code>--in &lt;site&gt;</code>, or use the linked site. A write needs
+<code>--yes</code>. Each write starts an operation, so add <code>--wait</code> to follow it. Every command takes
+<code>--json</code> and <code>--dry-run</code>.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>backups list</code>, <code>create</code>, <code>verify &lt;id&gt;</code>, <code>restore &lt;id&gt; --target</code></td>
+<td>Back up a site, test a backup in a scratch copy, or replace a database.</td>
+</tr>
+<tr>
+<td><code>restore-points list</code></td>
+<td>Saved copies and the point-in-time window.</td>
+</tr>
+<tr>
+<td><code>modules search</code>, <code>check</code>, <code>install</code>, <code>enable</code>, <code>remove</code></td>
+<td>Find a module, ask the site whether it fits, and change what it runs.</td>
+</tr>
+<tr>
+<td><code>modules theme-default &lt;name&gt; --target default|admin</code></td>
+<td>Choose the default or admin theme.</td>
+</tr>
+<tr>
+<td><code>config get</code>, <code>set KEY=VALUE</code>, <code>history</code>, <code>revert &lt;change&gt;</code></td>
+<td>Read runtime settings, change them, and undo a change.</td>
+</tr>
+<tr>
+<td><code>environments list</code>, <code>create --kind</code>, <code>delete &lt;id&gt;</code></td>
+<td>Staging and dev copies.</td>
+</tr>
+<tr>
+<td><code>previews list</code>, <code>create</code>, <code>delete &lt;id&gt;</code></td>
+<td>Temporary copies. <code>--ttl-hours</code> sets when one is deleted, from 1 to 336.</td>
+</tr>
+<tr>
+<td><code>remotes list</code>, <code>pull &lt;id&gt;</code></td>
+<td>Repositories attached to the site.</td>
+</tr>
+<tr>
+<td><code>budget get</code>, <code>set --percent --enforcement</code></td>
+<td>The spend budget. <code>--org-wide</code> covers the organization.</td>
+</tr>
+<tr>
+<td><code>usage [--month YYYY-MM]</code></td>
+<td>Views per day. <code>--org-wide</code> covers the organization.</td>
+</tr>
+<tr>
+<td><code>domains list</code></td>
+<td>The domains that serve the site.</td>
+</tr>
+<tr>
+<td><code>keys list</code></td>
+<td>The organization&#39;s keys. Secrets are never shown.</td>
+</tr>
+<tr>
+<td><code>sites rename &lt;name&gt;</code>, <code>sites cleanup</code></td>
+<td>Rename a site found on a box, or clean up after a failed create.</td>
+</tr>
+</tbody></table></div>
+<p><code>config set</code> reads the site&#39;s settings first and sends their etag. If someone changed a setting
+since, the command notices. It changes only settings in the runtime group, and each one must be
+editable. A setting in another group is refused with a link to the dashboard page that changes it.</p>
+<h2 id="what-a-key-cannot-do">What a Key Cannot Do</h2>
+<p>A key cannot delete a site, change domains, adopt or import a site, reveal an owner token, create or
+revoke keys, or perform any action that asks for a fresh sign-in. drangler does not retry these. It
+prints one line with the reason and the dashboard page that does the job, then exits <code>3</code>:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>drangler: attaching a domain needs a fresh sign-in, which a key cannot give; do it in the dashboard: https://app.drupflare.com/sites/site_.../domain</span></span></code></pre><div class="table"><table>
+<thead>
+<tr>
+<th>To do this</th>
+<th>Do it here</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Download a backup</td>
+<td>The site&#39;s Restore Points page</td>
+<td>Needs a signed-in session.</td>
+</tr>
+<tr>
+<td>Restore to a moment in time</td>
+<td>The site&#39;s Restore Points page</td>
+<td>Needs a fresh sign-in.</td>
+</tr>
+<tr>
+<td>Attach or release a domain</td>
+<td>The site&#39;s Domain page</td>
+<td>Needs a fresh sign-in.</td>
+</tr>
+<tr>
+<td>Raise a budget</td>
+<td>The Budget page</td>
+<td>Needs a fresh sign-in.</td>
+</tr>
+<tr>
+<td>Change a setting outside runtime</td>
+<td>The site&#39;s Config page</td>
+<td>Outside what a key may change.</td>
+</tr>
+<tr>
+<td>Delete a site, adopt, import, cut over</td>
+<td>The site page</td>
+<td>Needs a fresh sign-in.</td>
+</tr>
+<tr>
+<td>Reveal an owner token</td>
+<td>The site page</td>
+<td>Needs a fresh sign-in.</td>
+</tr>
+<tr>
+<td>Create or revoke a key</td>
+<td>The API Keys page</td>
+<td>Needs a fresh sign-in or a session.</td>
+</tr>
+</tbody></table></div>
+<p><code>backups export</code>, <code>restore-points restore</code>, <code>domains attach</code> and <code>domains release</code> print that line
+without sending a request, so the command you type gives you the page to open. <code>drangler whoami</code>
+shows the scopes your key holds.</p>
+<h2 id="exit-codes">Exit Codes</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Exit</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>0</code></td>
+<td>Done.</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td>The operation failed or was rolled back, the key was refused or expired, or the dashboard did not answer.</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td>Bad input, no key, or an unknown site.</td>
+</tr>
+<tr>
+<td><code>3</code></td>
+<td>The operation is still running after <code>--wait-timeout</code>, the site is not healthy, a rollback was refused, or the action needs the browser.</td>
+</tr>
+</tbody></table></div>
+<p>Under <code>--json</code>, a failure prints the error object, with the operation or health report inside it as
+<code>report</code>. See <a href="errors.html">Errors and Exit Codes</a>.</p>
+<h2 id="check-the-setup">Check the Setup</h2>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> doctor</span></span></code></pre><p><code>doctor</code> reports the dashboard too. It says whether you are signed in, where the key came from, the
+organization, when the key expires, and whether the dashboard answers and accepts this version of
+drangler. Being signed out is reported and leaves the exit code alone. An expired or refused key, an
+unreachable dashboard, or a version the dashboard rejects exits <code>3</code>.</p>
+				</div>
+				<nav class="docs-pager" aria-label="Previous and next pages"><a rel="prev" class="docs-pager-prev" href="bastion.html"><span class="docs-pager-label">Previous</span><strong>Self-Hosting with bastion</strong><span>Use drangler with a site hosted on your own server.</span></a><a rel="next" class="docs-pager-next" href="migrate/preview.html"><span class="docs-pager-label">Next</span><strong>Preview a Copy</strong><span>Make a working duplicate of a server site without changing the server.</span></a></nav>
+			</main>
+		</div>
+		<footer>
+			<a href="https://github.com/drupflare/drangler">github.com/drupflare/drangler</a>
+		</footer>
+		<script
+			src="render.js"
+			defer
+		></script>
+	</body>
+</html>

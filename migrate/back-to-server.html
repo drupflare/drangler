@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1"
+		/>
+		<title>Move Back to a Server - drangler</title>
+		<meta
+			name="description"
+			content="Export a site and its files and load them on your own server."
+		/>
+		<link
+			rel="canonical"
+			href="https://cli.drupflare.com/migrate/back-to-server.html"
+		/>
+		<meta
+			property="og:type"
+			content="website"
+		/>
+		<meta
+			property="og:site_name"
+			content="drangler"
+		/>
+		<meta
+			property="og:url"
+			content="https://cli.drupflare.com/migrate/back-to-server.html"
+		/>
+		<meta
+			property="og:title"
+			content="Move Back to a Server - drangler"
+		/>
+		<meta
+			property="og:description"
+			content="Export a site and its files and load them on your own server."
+		/>
+		<style>
+			:root {
+				color-scheme: light dark;
+				--fg: #1a1510;
+				--muted: #6a5f52;
+				--bg: #fffdfa;
+				--card: #ffffff;
+				--line: #ece3d8;
+				--accent: #0f766e;
+				--accent-strong: #14b8a6;
+				--glow: color-mix(in oklab, #14b8a6 18%, transparent);
+				--code-bg: #f8f2ea;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--fg: #f3ede5;
+					--muted: #b0a494;
+					--bg: #100d09;
+					--card: #181410;
+					--line: #2c251c;
+					--accent: #5eead4;
+					--accent-strong: #2dd4bf;
+					--glow: color-mix(in oklab, #2dd4bf 22%, transparent);
+					--code-bg: #1d1812;
+				}
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				padding: 0 1.5rem 6rem;
+				background:
+					radial-gradient(60rem 30rem at 50% -10rem, var(--glow), transparent 70%),
+					var(--bg);
+				color: var(--fg);
+				font:
+					16px/1.7 ui-sans-serif,
+					system-ui,
+					-apple-system,
+					Segoe UI,
+					Roboto,
+					sans-serif;
+			}
+			.layout,
+			.site .bar,
+			footer {
+				max-width: 78rem;
+				margin: 0 auto;
+			}
+			main {
+				min-width: 0;
+				max-width: 52rem;
+			}
+			main:focus {
+				outline: none;
+			}
+			.docs-skip {
+				position: absolute;
+				left: 1rem;
+				top: -4rem;
+				z-index: 30;
+				padding: 0.5rem 1rem;
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--accent);
+			}
+			.docs-skip:focus {
+				top: 0.5rem;
+			}
+			.docs-sr {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				overflow: hidden;
+				clip-path: inset(50%);
+				white-space: nowrap;
+			}
+			:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: 2px;
+			}
+			.site {
+				margin: 0 -1.5rem 3rem;
+				padding: 0.75rem 1.5rem;
+				border-bottom: 1px solid var(--line);
+			}
+			.site .bar {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 0.25rem 1.25rem;
+			}
+			.site .brand {
+				display: flex;
+				align-items: center;
+				gap: 0.5rem;
+				margin-right: auto;
+				font-weight: 700;
+				letter-spacing: -0.01em;
+			}
+			.site .brand img {
+				width: 1.75rem;
+				height: 1.75rem;
+			}
+			.site a {
+				color: var(--muted);
+				font-size: 0.925rem;
+				text-decoration: none;
+			}
+			.site a:hover,
+			.site a[aria-current] {
+				color: var(--accent);
+			}
+			.site a.brand {
+				color: var(--fg);
+				font-size: 1.05rem;
+			}
+			.site .menu {
+				position: relative;
+			}
+			.site .menu summary {
+				color: var(--muted);
+				font-size: 0.925rem;
+				list-style: none;
+				cursor: pointer;
+			}
+			.site .menu summary::-webkit-details-marker {
+				display: none;
+			}
+			.site .menu summary::after {
+				content: ' \25BE';
+				font-size: 0.75em;
+			}
+			.site .menu summary:hover,
+			.site .menu[open] summary,
+			.site .menu[data-current] summary {
+				color: var(--accent);
+			}
+			.site .menu .panel {
+				position: absolute;
+				z-index: 10;
+				top: 1.9rem;
+				left: -0.75rem;
+				display: flex;
+				flex-direction: column;
+				min-width: 12rem;
+				padding: 0.5rem;
+				border: 1px solid var(--line);
+				border-radius: 0.7rem;
+				background: var(--card);
+				box-shadow: 0 0.75rem 2rem var(--glow);
+			}
+			.site .menu .panel a {
+				padding: 0.4rem 0.75rem;
+				border-radius: 0.4rem;
+			}
+			.site .menu .panel a:hover {
+				background: var(--code-bg);
+			}
+			.docs-menu,
+			.docs-close {
+				padding: 0.3rem 0.8rem;
+				border: 1px solid var(--line);
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--fg);
+				font: inherit;
+				font-size: 0.9rem;
+				cursor: pointer;
+			}
+			.docs-sidebar {
+				inset: 0 auto 0 0;
+				width: min(22rem, 88vw);
+				height: 100%;
+				max-height: none;
+				margin: 0;
+				padding: 1rem 1.25rem 2rem;
+				border: 0;
+				border-right: 1px solid var(--line);
+				overflow-y: auto;
+				background: var(--card);
+				color: var(--fg);
+			}
+			.docs-sidebar::backdrop {
+				background: rgb(0 0 0 / 0.45);
+			}
+			.docs-sidebar-head {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				margin-bottom: 1rem;
+				font-weight: 700;
+			}
+			.docs-nav details {
+				margin: 0;
+			}
+			.docs-nav summary {
+				padding: 0.35rem 0;
+				list-style: none;
+				cursor: pointer;
+			}
+			.docs-nav summary::-webkit-details-marker {
+				display: none;
+			}
+			.docs-nav summary::before {
+				content: '\25B8';
+				display: inline-block;
+				width: 1rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+			}
+			.docs-nav details[open] > summary::before {
+				content: '\25BE';
+			}
+			.docs-group > summary {
+				margin-top: 0.5rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-section {
+				margin-left: 0.75rem;
+			}
+			.docs-section > summary {
+				font-size: 0.9rem;
+				font-weight: 600;
+			}
+			.docs-nav ul {
+				margin: 0 0 0.5rem;
+				padding: 0 0 0 1rem;
+				list-style: none;
+			}
+			.docs-nav li {
+				margin: 0;
+			}
+			.docs-nav li a {
+				display: block;
+				padding: 0.25rem 0.6rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+				line-height: 1.4;
+				text-decoration: none;
+			}
+			.docs-nav li a:hover {
+				color: var(--accent);
+			}
+			.docs-nav li a[aria-current] {
+				border-left-color: var(--accent-strong);
+				color: var(--accent);
+				font-weight: 600;
+			}
+			.docs-nav .docs-ext::after {
+				content: ' \2197';
+				font-size: 0.8em;
+			}
+			.docs-desc {
+				display: block;
+				padding: 0 0.6rem 0.4rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.78rem;
+				line-height: 1.4;
+			}
+			@media (min-width: 64rem) {
+				.layout {
+					display: grid;
+					grid-template-columns: 17rem minmax(0, 1fr);
+					gap: 3rem;
+				}
+				.docs-menu,
+				.docs-close {
+					display: none;
+				}
+				.docs-sidebar {
+					position: sticky;
+					top: 1.5rem;
+					display: block;
+					inset: auto;
+					align-self: start;
+					width: auto;
+					height: auto;
+					max-height: calc(100vh - 3rem);
+					padding: 0 0.5rem 1rem 0;
+					border: 0;
+					background: transparent;
+				}
+				.docs-sidebar-head {
+					display: none;
+				}
+			}
+			@media (prefers-reduced-motion: no-preference) and (max-width: 63.99rem) {
+				.docs-sidebar {
+					transform: translateX(-100%);
+					transition:
+						transform 0.2s ease,
+						overlay 0.2s allow-discrete,
+						display 0.2s allow-discrete;
+				}
+				.docs-sidebar:popover-open {
+					transform: none;
+				}
+				@starting-style {
+					.docs-sidebar:popover-open {
+						transform: translateX(-100%);
+					}
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				* {
+					transition: none !important;
+					animation: none !important;
+				}
+			}
+			.docs-pager {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+				gap: 0.85rem;
+				margin: 3rem 0 0;
+			}
+			.docs-pager a {
+				display: block;
+				padding: 0.85rem 1.1rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+			}
+			.docs-pager a:hover {
+				border-color: var(--accent-strong);
+			}
+			.docs-pager-next {
+				text-align: right;
+			}
+			.docs-pager .docs-pager-label {
+				display: block;
+				color: var(--accent);
+				font-size: 0.78rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-pager strong {
+				display: block;
+			}
+			.docs-pager a > span:last-child {
+				color: var(--muted);
+				font-size: 0.85rem;
+				line-height: 1.45;
+			}
+			h1 {
+				margin: 0 0 0.5rem;
+				font-size: 2.5rem;
+				letter-spacing: -0.03em;
+			}
+			.badges {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.4rem;
+				margin: 0 0 2rem;
+			}
+			.badges img {
+				vertical-align: middle;
+			}
+			.links {
+				display: grid;
+				gap: 0.85rem;
+				grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+				margin: 0 0 1.5rem;
+			}
+			h2.group {
+				margin: 2rem 0 0.75rem;
+				color: var(--muted);
+				font-size: 0.95rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			a.card {
+				display: block;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+				transition:
+					border-color 0.15s,
+					box-shadow 0.15s;
+			}
+			a.card:hover {
+				border-color: var(--accent-strong);
+				box-shadow: 0 0 36px -10px var(--glow);
+			}
+			a.card strong {
+				display: block;
+				font-size: 1.02rem;
+			}
+			a.card span {
+				color: var(--muted);
+				font-size: 0.875rem;
+				line-height: 1.5;
+			}
+
+			.readme {
+				overflow-wrap: break-word;
+			}
+			.readme h1 {
+				margin: 0 0 1.25rem;
+			}
+			.readme h2 {
+				margin: 3rem 0 1rem;
+				padding-bottom: 0.4rem;
+				border-bottom: 1px solid var(--line);
+				font-size: 1.55rem;
+				letter-spacing: -0.01em;
+			}
+			.readme h3 {
+				margin: 2rem 0 0.75rem;
+				font-size: 1.2rem;
+			}
+			.readme a {
+				color: var(--accent);
+				text-underline-offset: 0.2em;
+			}
+			.readme hr {
+				margin: 3rem 0;
+				border: 0;
+				border-top: 1px solid var(--line);
+			}
+			.readme blockquote {
+				margin: 1.5rem 0;
+				padding: 0.25rem 0 0.25rem 1.25rem;
+				border-left: 3px solid var(--accent-strong);
+				color: var(--muted);
+			}
+			.readme ul,
+			.readme ol {
+				padding-left: 1.4rem;
+			}
+			.readme li {
+				margin: 0.35rem 0;
+			}
+			.readme li::marker {
+				color: var(--accent-strong);
+			}
+			.readme .toc {
+				margin: 1.5rem 0 2rem;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme .toc ol {
+				columns: 2 15rem;
+				margin: 0.5rem 0 0;
+			}
+			.readme code {
+				font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+			}
+			.readme :not(pre) > code {
+				padding: 0.15em 0.4em;
+				border-radius: 0.35rem;
+				background: var(--code-bg);
+				font-size: 0.85em;
+				overflow-wrap: anywhere;
+			}
+			.readme pre {
+				margin: 1.25rem 0;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				overflow-x: auto;
+				background: var(--code-bg);
+				font-size: 0.85rem;
+				line-height: 1.6;
+			}
+			.readme pre code {
+				display: block;
+			}
+
+			.readme .shiki,
+			.readme .shiki span {
+				color: var(--shiki-light);
+				background-color: var(--shiki-light-bg);
+			}
+			@media (prefers-color-scheme: dark) {
+				.readme .shiki,
+				.readme .shiki span {
+					color: var(--shiki-dark);
+					background-color: var(--shiki-dark-bg);
+				}
+			}
+
+			.readme .table {
+				overflow-x: auto;
+				margin: 1.25rem 0;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+			}
+			.readme table {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 0.925rem;
+			}
+			.readme th,
+			.readme td {
+				padding: 0.55rem 0.9rem;
+				border-bottom: 1px solid var(--line);
+				text-align: left;
+				vertical-align: top;
+			}
+			.readme th {
+				background: var(--code-bg);
+				font-weight: 600;
+				white-space: nowrap;
+			}
+			.readme tbody tr:last-child td {
+				border-bottom: 0;
+			}
+			.readme p img {
+				max-width: 100%;
+				vertical-align: middle;
+			}
+			.readme .docs-render {
+				margin: 1.25rem 0;
+				overflow-x: auto;
+				text-align: center;
+			}
+			.readme .docs-render svg {
+				max-width: 100%;
+				height: auto;
+			}
+			.readme details {
+				margin: 1.25rem 0;
+				padding: 0.25rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme summary {
+				margin: 0.5rem 0;
+				font-weight: 600;
+				cursor: pointer;
+			}
+
+			footer {
+				margin-top: 4rem;
+				padding-top: 1.5rem;
+				border-top: 1px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+			}
+			footer a {
+				color: inherit;
+			}
+		</style>
+	</head>
+	<body>
+		<a
+			class="docs-skip"
+			href="#docs-main"
+			>Skip to content</a
+		>
+		<header class="site">
+			<div class="bar">
+				<button
+					type="button"
+					class="docs-menu"
+					popovertarget="docs-sidebar"
+				>
+					Menu
+				</button>
+				<a
+					class="brand"
+					href="../index.html"
+				>
+					drangler
+				</a>
+				<details class="menu"><summary>Start</summary><div class="panel"><a href="../install.html">Install</a><a href="../new-site.html">Start a New Site</a><a href="../add-code.html">Add Code</a></div></details>
+				<details class="menu"><summary>Run</summary><div class="panel"><a href="../operate.html">Check and Repair</a><a href="../upgrade.html">Upgrade</a><a href="../domains-mail.html">Domains and Mail</a><a href="../bastion.html">Self-Hosting with bastion</a><a href="../dashboard.html">Dashboard Commands</a></div></details>
+				<details class="menu" data-current><summary>Migrate</summary><div class="panel"><a href="preview.html">Preview a Copy</a><a href="to-workers.html">Move to Drupflare</a><a href="back-to-server.html" aria-current="page">Move Back to a Server</a></div></details>
+				<details class="menu"><summary>Reference</summary><div class="panel"><a href="../commands.html">Commands</a><a href="../configuration.html">Configuration</a><a href="../errors.html">Errors and Exit Codes</a><a href="../api/index.html">API Reference</a></div></details>
+				<a href="https://github.com/drupflare/drangler">GitHub</a>
+			</div>
+		</header>
+		<div class="layout">
+			<div class="docs-sidebar" id="docs-sidebar" popover>
+<div class="docs-sidebar-head"><span>Documentation</span><button type="button" class="docs-close" popovertarget="docs-sidebar" popovertargetaction="hide">Close</button></div>
+<nav class="docs-nav" aria-label="Documentation"><details class="docs-group"><summary>Getting Started</summary><ul><li><a href="../index.html">Overview</a></li><li><a href="../install.html">Install</a></li><li><a href="../new-site.html">Start a New Site</a></li><li><a href="../add-code.html">Add Code</a></li></ul></details><details class="docs-group"><summary>Running a Site</summary><ul><li><a href="../operate.html">Check and Repair</a></li><li><a href="../upgrade.html">Upgrade</a></li><li><a href="../domains-mail.html">Domains and Mail</a></li><li><a href="../bastion.html">Self-Hosting with bastion</a></li><li><a href="../dashboard.html">Dashboard Commands</a></li></ul></details><details class="docs-group" open><summary>Moving a Site</summary><ul><li><a href="preview.html">Preview a Copy</a></li><li><a href="to-workers.html">Move to Drupflare</a></li><li><a href="back-to-server.html" aria-current="page">Move Back to a Server</a><span class="docs-desc">Export a site and its files and load them on your own server.</span></li></ul></details><details class="docs-group"><summary>Reference</summary><ul><li><a href="../commands.html">Commands</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../errors.html">Errors and Exit Codes</a></li><li><a href="../api/index.html">API Reference</a><span class="docs-desc">The TypeScript modules under src/, generated by TypeDoc.</span></li><li><a class="docs-ext" href="https://docs.drupflare.com" rel="noopener">Worker Documentation<span class="docs-sr"> (external link)</span></a><span class="docs-desc">The architecture of the site drangler manages.</span></li></ul></details></nav>
+</div>
+			<main
+				id="docs-main"
+				tabindex="-1"
+			>
+				
+				<div class="readme">
+					<h1 id="move-back-to-a-server">Move Back to a Server</h1>
+<p>This guide moves a site off drupflare onto a server you run: plan the move, export the site&#39;s database and files, convert the database to MySQL or MariaDB, and load it on the server. drangler reads the site and converts the dump. It does not load anything onto your server, so the last step is yours.</p>
+<nav class="toc" aria-label="Contents"><strong>Contents</strong><ol><li><a href="#before-you-start">Before You Start</a></li><li><a href="#1-check-the-direction">1. Check the Direction</a></li><li><a href="#2-export-the-database">2. Export the Database</a></li><li><a href="#3-copy-the-files">3. Copy the Files</a></li><li><a href="#4-convert-to-mysql">4. Convert to MySQL</a></li><li><a href="#5-load-it-on-the-server">5. Load It on the Server</a></li><li><a href="#related">Related</a></li></ol></nav><h2 id="before-you-start">Before You Start</h2>
+<ul>
+<li>drangler installed (see <a href="../install.html">Install</a>).</li>
+<li>The site&#39;s owner token. Export needs it. The token is returned once by <code>drangler site claim</code>. If you lost it, <code>drangler recover-token</code> replaces it, and the old token stops working.</li>
+<li>A server with MySQL or MariaDB, and PHP and Drupal ready to run the site.</li>
+</ul>
+<h2 id="1-check-the-direction">1. Check the Direction</h2>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> migrate</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> eligibility</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --to</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> vps</span></span></code></pre><p>Eligibility reads the site set by <code>--site</code> or in your config, and reports whether it can move to a server today. It uses the same verdicts as the move to drupflare: <code>GO</code>, <code>GO WITH CHANGES</code>, <code>NO</code>, or no verdict when a criterion could not be measured. Pass <code>--json</code> for the whole list, including the substitutions in step 5.</p>
+<p>For a full plan, run:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> migrate</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> plan</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --to</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> vps</span></span></code></pre><h2 id="2-export-the-database">2. Export the Database</h2>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> migrate</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> export</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --url</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> https://my-site.example</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --token</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> "</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">$OWNER_TOKEN</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --out</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> worker.sql</span></span></code></pre><p><code>--url</code> takes the origin of the deployed site. Without it, export uses <code>--site</code> or your config. Set <code>DRUPFLARE_OWNER_TOKEN</code> in place of <code>--token</code> if you prefer. Without a token, the Worker answers 401, and drangler reports a missing credential.</p>
+<p>Some tables come back as schema with no rows. drangler prints their names from the <code>structureOnly</code> field of the export. Drupal rebuilds their contents on the server. Pass <code>--all</code> to include the rows of those tables too. The Worker refuses that export with 409 when the dump it would produce cannot be replayed.</p>
+<p>For a large site, pull the dump in chunks:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> migrate</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> export</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --chunked</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --out</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> worker.sql</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> migrate</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> export</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --resume</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --out</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> worker.sql</span></span></code></pre><p>A dropped connection loses one chunk, not the whole dump. <code>--resume</code> continues from the cursor in <code>.drangler/migration.json</code>. <code>--chunk-chars &lt;n&gt;</code> sets the chunk size.</p>
+<h2 id="3-copy-the-files">3. Copy the Files</h2>
+<p>Managed files, such as user uploads, are stored in the database dump. Write them out to a directory:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> migrate</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> files</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --from-dump</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> worker.sql</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --out</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> ./files</span></span></code></pre><p>Copy the resulting tree into the server&#39;s public files directory.</p>
+<h2 id="4-convert-to-mysql">4. Convert to MySQL</h2>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> migrate</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> convert</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --from</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> sqlite</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --to</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> mysql</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --in</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> worker.sql</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --out</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> vps.sql</span></span></code></pre><p>Conversion refuses a statement it cannot translate, and it names the statement. These are refused: <code>CREATE TRIGGER</code>, <code>VIEW</code>, <code>PROCEDURE</code> and <code>FUNCTION</code>, <code>ALTER TABLE</code>, <code>INSERT ... ON DUPLICATE KEY UPDATE</code>, and a column type with no MySQL equivalent, such as <code>geometry</code>. Pass <code>--skip-unsupported</code> to record the skip and continue. A row too wide for the target is dropped in that case, and the report names the table.</p>
+<p>Conversions that succeed but lose something are reported as lossy. A narrowed key is one example.</p>
+<h2 id="5-load-it-on-the-server">5. Load It on the Server</h2>
+<p>Load the converted dump with your MySQL or MariaDB client:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">mysql</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -u</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> &#x3C;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">use</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">r</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">></span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> &#x3C;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">databas</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">e</span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583">></span><span style="--shiki-light:#D73A49;--shiki-dark:#F97583"> &#x3C;</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> vps.sql</span></span></code></pre><p>Then update the server before it serves the site:</p>
+<ol>
+<li>Add a <code>$databases</code> entry in <code>settings.php</code> that points at the database you loaded.</li>
+<li>Replace each drupflare service with the server equivalent. Use the table below.</li>
+<li>Set <code>$settings[&#39;hash_salt&#39;]</code> in <code>settings.php</code> to a value of your own.</li>
+</ol>
+<p>The substitutions are listed in the eligibility output. Edit each one by hand.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What the site runs on drupflare</th>
+<th>What a server uses</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Drupal\drupflare\Cache\CfwCacheBackendFactory</code></td>
+<td><code>cache.backend.database</code></td>
+</tr>
+<tr>
+<td><code>Drupal\drupflare\Lock\CfwLockBackend</code></td>
+<td><code>Drupal\Core\Lock\DatabaseLockBackend</code></td>
+</tr>
+<tr>
+<td><code>Drupal\drupflare\Plugin\Mail\CfwMail</code></td>
+<td><code>php_mail</code>, or the <code>smtp</code> module</td>
+</tr>
+<tr>
+<td>the <code>cfw_do_sqlite</code> driver block in <code>settings.php</code></td>
+<td>a real <code>$databases</code> entry</td>
+</tr>
+</tbody></table></div>
+<h3 id="the-hash-salt-does-not-travel">The Hash Salt Does Not Travel</h3>
+<p>The default export carries no <code>hash_salt</code>. The Worker assigns an empty one in the shipped tree and mints its own for each site. Set a salt on the server before it serves the site. Links the Worker minted stop validating on the server.</p>
+<p>A request to <code>/export</code> with <code>?secrets=1</code> carries more. It includes the hash salt, the SMTP settings with the SMTP password, the SHA-256 of the owner token, the Cloudflare OAuth token, and the git tokens and webhook secrets. An import of that dump onto a new site brings the same owner token and credentials with it. <code>migrate export</code> does not set this parameter. Treat any dump that contains these values like a credential, and do not store it where a normal backup goes.</p>
+<h2 id="related">Related</h2>
+<ul>
+<li><a href="to-workers.html">Move to Drupflare</a> for the forward direction.</li>
+<li><a href="../errors.html">Errors and Exit Codes</a> for each exit code.</li>
+</ul>
+				</div>
+				<nav class="docs-pager" aria-label="Previous and next pages"><a rel="prev" class="docs-pager-prev" href="to-workers.html"><span class="docs-pager-label">Previous</span><strong>Move to Drupflare</strong><span>Survey, plan, convert, install and cut over.</span></a><a rel="next" class="docs-pager-next" href="../commands.html"><span class="docs-pager-label">Next</span><strong>Commands</strong><span>Every command and what it writes.</span></a></nav>
+			</main>
+		</div>
+		<footer>
+			<a href="https://github.com/drupflare/drangler">github.com/drupflare/drangler</a>
+		</footer>
+		<script
+			src="../render.js"
+			defer
+		></script>
+	</body>
+</html>

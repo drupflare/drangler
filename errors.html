@@ -1,0 +1,1010 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1"
+		/>
+		<title>Errors and Exit Codes - drangler</title>
+		<meta
+			name="description"
+			content="What each exit code means and what an error carries."
+		/>
+		<link
+			rel="canonical"
+			href="https://cli.drupflare.com/errors.html"
+		/>
+		<meta
+			property="og:type"
+			content="website"
+		/>
+		<meta
+			property="og:site_name"
+			content="drangler"
+		/>
+		<meta
+			property="og:url"
+			content="https://cli.drupflare.com/errors.html"
+		/>
+		<meta
+			property="og:title"
+			content="Errors and Exit Codes - drangler"
+		/>
+		<meta
+			property="og:description"
+			content="What each exit code means and what an error carries."
+		/>
+		<style>
+			:root {
+				color-scheme: light dark;
+				--fg: #1a1510;
+				--muted: #6a5f52;
+				--bg: #fffdfa;
+				--card: #ffffff;
+				--line: #ece3d8;
+				--accent: #0f766e;
+				--accent-strong: #14b8a6;
+				--glow: color-mix(in oklab, #14b8a6 18%, transparent);
+				--code-bg: #f8f2ea;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--fg: #f3ede5;
+					--muted: #b0a494;
+					--bg: #100d09;
+					--card: #181410;
+					--line: #2c251c;
+					--accent: #5eead4;
+					--accent-strong: #2dd4bf;
+					--glow: color-mix(in oklab, #2dd4bf 22%, transparent);
+					--code-bg: #1d1812;
+				}
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				padding: 0 1.5rem 6rem;
+				background:
+					radial-gradient(60rem 30rem at 50% -10rem, var(--glow), transparent 70%),
+					var(--bg);
+				color: var(--fg);
+				font:
+					16px/1.7 ui-sans-serif,
+					system-ui,
+					-apple-system,
+					Segoe UI,
+					Roboto,
+					sans-serif;
+			}
+			.layout,
+			.site .bar,
+			footer {
+				max-width: 78rem;
+				margin: 0 auto;
+			}
+			main {
+				min-width: 0;
+				max-width: 52rem;
+			}
+			main:focus {
+				outline: none;
+			}
+			.docs-skip {
+				position: absolute;
+				left: 1rem;
+				top: -4rem;
+				z-index: 30;
+				padding: 0.5rem 1rem;
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--accent);
+			}
+			.docs-skip:focus {
+				top: 0.5rem;
+			}
+			.docs-sr {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				overflow: hidden;
+				clip-path: inset(50%);
+				white-space: nowrap;
+			}
+			:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: 2px;
+			}
+			.site {
+				margin: 0 -1.5rem 3rem;
+				padding: 0.75rem 1.5rem;
+				border-bottom: 1px solid var(--line);
+			}
+			.site .bar {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 0.25rem 1.25rem;
+			}
+			.site .brand {
+				display: flex;
+				align-items: center;
+				gap: 0.5rem;
+				margin-right: auto;
+				font-weight: 700;
+				letter-spacing: -0.01em;
+			}
+			.site .brand img {
+				width: 1.75rem;
+				height: 1.75rem;
+			}
+			.site a {
+				color: var(--muted);
+				font-size: 0.925rem;
+				text-decoration: none;
+			}
+			.site a:hover,
+			.site a[aria-current] {
+				color: var(--accent);
+			}
+			.site a.brand {
+				color: var(--fg);
+				font-size: 1.05rem;
+			}
+			.site .menu {
+				position: relative;
+			}
+			.site .menu summary {
+				color: var(--muted);
+				font-size: 0.925rem;
+				list-style: none;
+				cursor: pointer;
+			}
+			.site .menu summary::-webkit-details-marker {
+				display: none;
+			}
+			.site .menu summary::after {
+				content: ' \25BE';
+				font-size: 0.75em;
+			}
+			.site .menu summary:hover,
+			.site .menu[open] summary,
+			.site .menu[data-current] summary {
+				color: var(--accent);
+			}
+			.site .menu .panel {
+				position: absolute;
+				z-index: 10;
+				top: 1.9rem;
+				left: -0.75rem;
+				display: flex;
+				flex-direction: column;
+				min-width: 12rem;
+				padding: 0.5rem;
+				border: 1px solid var(--line);
+				border-radius: 0.7rem;
+				background: var(--card);
+				box-shadow: 0 0.75rem 2rem var(--glow);
+			}
+			.site .menu .panel a {
+				padding: 0.4rem 0.75rem;
+				border-radius: 0.4rem;
+			}
+			.site .menu .panel a:hover {
+				background: var(--code-bg);
+			}
+			.docs-menu,
+			.docs-close {
+				padding: 0.3rem 0.8rem;
+				border: 1px solid var(--line);
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--fg);
+				font: inherit;
+				font-size: 0.9rem;
+				cursor: pointer;
+			}
+			.docs-sidebar {
+				inset: 0 auto 0 0;
+				width: min(22rem, 88vw);
+				height: 100%;
+				max-height: none;
+				margin: 0;
+				padding: 1rem 1.25rem 2rem;
+				border: 0;
+				border-right: 1px solid var(--line);
+				overflow-y: auto;
+				background: var(--card);
+				color: var(--fg);
+			}
+			.docs-sidebar::backdrop {
+				background: rgb(0 0 0 / 0.45);
+			}
+			.docs-sidebar-head {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				margin-bottom: 1rem;
+				font-weight: 700;
+			}
+			.docs-nav details {
+				margin: 0;
+			}
+			.docs-nav summary {
+				padding: 0.35rem 0;
+				list-style: none;
+				cursor: pointer;
+			}
+			.docs-nav summary::-webkit-details-marker {
+				display: none;
+			}
+			.docs-nav summary::before {
+				content: '\25B8';
+				display: inline-block;
+				width: 1rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+			}
+			.docs-nav details[open] > summary::before {
+				content: '\25BE';
+			}
+			.docs-group > summary {
+				margin-top: 0.5rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-section {
+				margin-left: 0.75rem;
+			}
+			.docs-section > summary {
+				font-size: 0.9rem;
+				font-weight: 600;
+			}
+			.docs-nav ul {
+				margin: 0 0 0.5rem;
+				padding: 0 0 0 1rem;
+				list-style: none;
+			}
+			.docs-nav li {
+				margin: 0;
+			}
+			.docs-nav li a {
+				display: block;
+				padding: 0.25rem 0.6rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+				line-height: 1.4;
+				text-decoration: none;
+			}
+			.docs-nav li a:hover {
+				color: var(--accent);
+			}
+			.docs-nav li a[aria-current] {
+				border-left-color: var(--accent-strong);
+				color: var(--accent);
+				font-weight: 600;
+			}
+			.docs-nav .docs-ext::after {
+				content: ' \2197';
+				font-size: 0.8em;
+			}
+			.docs-desc {
+				display: block;
+				padding: 0 0.6rem 0.4rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.78rem;
+				line-height: 1.4;
+			}
+			@media (min-width: 64rem) {
+				.layout {
+					display: grid;
+					grid-template-columns: 17rem minmax(0, 1fr);
+					gap: 3rem;
+				}
+				.docs-menu,
+				.docs-close {
+					display: none;
+				}
+				.docs-sidebar {
+					position: sticky;
+					top: 1.5rem;
+					display: block;
+					inset: auto;
+					align-self: start;
+					width: auto;
+					height: auto;
+					max-height: calc(100vh - 3rem);
+					padding: 0 0.5rem 1rem 0;
+					border: 0;
+					background: transparent;
+				}
+				.docs-sidebar-head {
+					display: none;
+				}
+			}
+			@media (prefers-reduced-motion: no-preference) and (max-width: 63.99rem) {
+				.docs-sidebar {
+					transform: translateX(-100%);
+					transition:
+						transform 0.2s ease,
+						overlay 0.2s allow-discrete,
+						display 0.2s allow-discrete;
+				}
+				.docs-sidebar:popover-open {
+					transform: none;
+				}
+				@starting-style {
+					.docs-sidebar:popover-open {
+						transform: translateX(-100%);
+					}
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				* {
+					transition: none !important;
+					animation: none !important;
+				}
+			}
+			.docs-pager {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+				gap: 0.85rem;
+				margin: 3rem 0 0;
+			}
+			.docs-pager a {
+				display: block;
+				padding: 0.85rem 1.1rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+			}
+			.docs-pager a:hover {
+				border-color: var(--accent-strong);
+			}
+			.docs-pager-next {
+				text-align: right;
+			}
+			.docs-pager .docs-pager-label {
+				display: block;
+				color: var(--accent);
+				font-size: 0.78rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-pager strong {
+				display: block;
+			}
+			.docs-pager a > span:last-child {
+				color: var(--muted);
+				font-size: 0.85rem;
+				line-height: 1.45;
+			}
+			h1 {
+				margin: 0 0 0.5rem;
+				font-size: 2.5rem;
+				letter-spacing: -0.03em;
+			}
+			.badges {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.4rem;
+				margin: 0 0 2rem;
+			}
+			.badges img {
+				vertical-align: middle;
+			}
+			.links {
+				display: grid;
+				gap: 0.85rem;
+				grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+				margin: 0 0 1.5rem;
+			}
+			h2.group {
+				margin: 2rem 0 0.75rem;
+				color: var(--muted);
+				font-size: 0.95rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			a.card {
+				display: block;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+				transition:
+					border-color 0.15s,
+					box-shadow 0.15s;
+			}
+			a.card:hover {
+				border-color: var(--accent-strong);
+				box-shadow: 0 0 36px -10px var(--glow);
+			}
+			a.card strong {
+				display: block;
+				font-size: 1.02rem;
+			}
+			a.card span {
+				color: var(--muted);
+				font-size: 0.875rem;
+				line-height: 1.5;
+			}
+
+			.readme {
+				overflow-wrap: break-word;
+			}
+			.readme h1 {
+				margin: 0 0 1.25rem;
+			}
+			.readme h2 {
+				margin: 3rem 0 1rem;
+				padding-bottom: 0.4rem;
+				border-bottom: 1px solid var(--line);
+				font-size: 1.55rem;
+				letter-spacing: -0.01em;
+			}
+			.readme h3 {
+				margin: 2rem 0 0.75rem;
+				font-size: 1.2rem;
+			}
+			.readme a {
+				color: var(--accent);
+				text-underline-offset: 0.2em;
+			}
+			.readme hr {
+				margin: 3rem 0;
+				border: 0;
+				border-top: 1px solid var(--line);
+			}
+			.readme blockquote {
+				margin: 1.5rem 0;
+				padding: 0.25rem 0 0.25rem 1.25rem;
+				border-left: 3px solid var(--accent-strong);
+				color: var(--muted);
+			}
+			.readme ul,
+			.readme ol {
+				padding-left: 1.4rem;
+			}
+			.readme li {
+				margin: 0.35rem 0;
+			}
+			.readme li::marker {
+				color: var(--accent-strong);
+			}
+			.readme .toc {
+				margin: 1.5rem 0 2rem;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme .toc ol {
+				columns: 2 15rem;
+				margin: 0.5rem 0 0;
+			}
+			.readme code {
+				font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+			}
+			.readme :not(pre) > code {
+				padding: 0.15em 0.4em;
+				border-radius: 0.35rem;
+				background: var(--code-bg);
+				font-size: 0.85em;
+				overflow-wrap: anywhere;
+			}
+			.readme pre {
+				margin: 1.25rem 0;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				overflow-x: auto;
+				background: var(--code-bg);
+				font-size: 0.85rem;
+				line-height: 1.6;
+			}
+			.readme pre code {
+				display: block;
+			}
+
+			.readme .shiki,
+			.readme .shiki span {
+				color: var(--shiki-light);
+				background-color: var(--shiki-light-bg);
+			}
+			@media (prefers-color-scheme: dark) {
+				.readme .shiki,
+				.readme .shiki span {
+					color: var(--shiki-dark);
+					background-color: var(--shiki-dark-bg);
+				}
+			}
+
+			.readme .table {
+				overflow-x: auto;
+				margin: 1.25rem 0;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+			}
+			.readme table {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 0.925rem;
+			}
+			.readme th,
+			.readme td {
+				padding: 0.55rem 0.9rem;
+				border-bottom: 1px solid var(--line);
+				text-align: left;
+				vertical-align: top;
+			}
+			.readme th {
+				background: var(--code-bg);
+				font-weight: 600;
+				white-space: nowrap;
+			}
+			.readme tbody tr:last-child td {
+				border-bottom: 0;
+			}
+			.readme p img {
+				max-width: 100%;
+				vertical-align: middle;
+			}
+			.readme .docs-render {
+				margin: 1.25rem 0;
+				overflow-x: auto;
+				text-align: center;
+			}
+			.readme .docs-render svg {
+				max-width: 100%;
+				height: auto;
+			}
+			.readme details {
+				margin: 1.25rem 0;
+				padding: 0.25rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme summary {
+				margin: 0.5rem 0;
+				font-weight: 600;
+				cursor: pointer;
+			}
+
+			footer {
+				margin-top: 4rem;
+				padding-top: 1.5rem;
+				border-top: 1px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+			}
+			footer a {
+				color: inherit;
+			}
+		</style>
+	</head>
+	<body>
+		<a
+			class="docs-skip"
+			href="#docs-main"
+			>Skip to content</a
+		>
+		<header class="site">
+			<div class="bar">
+				<button
+					type="button"
+					class="docs-menu"
+					popovertarget="docs-sidebar"
+				>
+					Menu
+				</button>
+				<a
+					class="brand"
+					href="index.html"
+				>
+					drangler
+				</a>
+				<details class="menu"><summary>Start</summary><div class="panel"><a href="install.html">Install</a><a href="new-site.html">Start a New Site</a><a href="add-code.html">Add Code</a></div></details>
+				<details class="menu"><summary>Run</summary><div class="panel"><a href="operate.html">Check and Repair</a><a href="upgrade.html">Upgrade</a><a href="domains-mail.html">Domains and Mail</a><a href="bastion.html">Self-Hosting with bastion</a><a href="dashboard.html">Dashboard Commands</a></div></details>
+				<details class="menu"><summary>Migrate</summary><div class="panel"><a href="migrate/preview.html">Preview a Copy</a><a href="migrate/to-workers.html">Move to Drupflare</a><a href="migrate/back-to-server.html">Move Back to a Server</a></div></details>
+				<details class="menu" data-current><summary>Reference</summary><div class="panel"><a href="commands.html">Commands</a><a href="configuration.html">Configuration</a><a href="errors.html" aria-current="page">Errors and Exit Codes</a><a href="api/index.html">API Reference</a></div></details>
+				<a href="https://github.com/drupflare/drangler">GitHub</a>
+			</div>
+		</header>
+		<div class="layout">
+			<div class="docs-sidebar" id="docs-sidebar" popover>
+<div class="docs-sidebar-head"><span>Documentation</span><button type="button" class="docs-close" popovertarget="docs-sidebar" popovertargetaction="hide">Close</button></div>
+<nav class="docs-nav" aria-label="Documentation"><details class="docs-group"><summary>Getting Started</summary><ul><li><a href="index.html">Overview</a></li><li><a href="install.html">Install</a></li><li><a href="new-site.html">Start a New Site</a></li><li><a href="add-code.html">Add Code</a></li></ul></details><details class="docs-group"><summary>Running a Site</summary><ul><li><a href="operate.html">Check and Repair</a></li><li><a href="upgrade.html">Upgrade</a></li><li><a href="domains-mail.html">Domains and Mail</a></li><li><a href="bastion.html">Self-Hosting with bastion</a></li><li><a href="dashboard.html">Dashboard Commands</a></li></ul></details><details class="docs-group"><summary>Moving a Site</summary><ul><li><a href="migrate/preview.html">Preview a Copy</a></li><li><a href="migrate/to-workers.html">Move to Drupflare</a></li><li><a href="migrate/back-to-server.html">Move Back to a Server</a></li></ul></details><details class="docs-group" open><summary>Reference</summary><ul><li><a href="commands.html">Commands</a></li><li><a href="configuration.html">Configuration</a></li><li><a href="errors.html" aria-current="page">Errors and Exit Codes</a><span class="docs-desc">What each exit code means and what an error carries.</span></li><li><a href="api/index.html">API Reference</a><span class="docs-desc">The TypeScript modules under src/, generated by TypeDoc.</span></li><li><a class="docs-ext" href="https://docs.drupflare.com" rel="noopener">Worker Documentation<span class="docs-sr"> (external link)</span></a><span class="docs-desc">The architecture of the site drangler manages.</span></li></ul></details></nav>
+</div>
+			<main
+				id="docs-main"
+				tabindex="-1"
+			>
+				
+				<div class="readme">
+					<h1 id="errors-and-exit-codes">Errors and Exit Codes</h1>
+<p>Every failure has an exit code, a code name, a retry verdict and a next command. This page lists
+them and shows what <code>--json</code> prints when a command fails.</p>
+<nav class="toc" aria-label="Contents"><strong>Contents</strong><ol><li><a href="#exit-codes">Exit Codes</a></li><li><a href="#the-error-object">The Error Object</a></li><li><a href="#unexpected-errors">Unexpected Errors</a></li><li><a href="#error-codes">Error Codes</a></li></ol></nav><h2 id="exit-codes">Exit Codes</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>0</code></td>
+<td>OK. The command finished.</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td>The check could not run. A network call failed, a tool was missing, or a step broke.</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td>Bad input: a malformed flag, a missing required value or an unknown mode.</td>
+</tr>
+<tr>
+<td><code>3</code></td>
+<td>The check ran and found something: blockers, a credential in a dump, drift, or an operation that is still running.</td>
+</tr>
+</tbody></table></div>
+<p>A CI step can read the exit code instead of grepping the output. Treat <code>3</code> as a result to review
+and <code>1</code> as a run that did not finish.</p>
+<h2 id="the-error-object">The Error Object</h2>
+<p>Under <code>--json</code>, a failed command prints one object to stdout, so the output parses whether the
+command worked or not:</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">{ </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">"ok"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">false</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">, </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">"error"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: { </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">"code"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"probe"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">, </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">"message"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"..."</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">, </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">"retryable"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">true</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">, </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">"next"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">null</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> } }</span></span></code></pre><div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>code</code></td>
+<td>A fixed name from the table below. Match on this in scripts.</td>
+</tr>
+<tr>
+<td><code>message</code></td>
+<td>A sentence for people. The wording can change between releases.</td>
+</tr>
+<tr>
+<td><code>retryable</code></td>
+<td>Whether running the same command later could succeed with nothing else changed. This is about the operation, not the network. A 503 from a site that is still warming is retryable. A 401 is not.</td>
+</tr>
+<tr>
+<td><code>next</code></td>
+<td>The command to run next, or <code>null</code>. It is always a command, never advice.</td>
+</tr>
+</tbody></table></div>
+<p>A dashboard command that fails under <code>--json</code> puts the operation or health report inside the
+object as <code>report</code>.</p>
+<h2 id="unexpected-errors">Unexpected Errors</h2>
+<p>drangler does not print stack traces by default. An error that drangler did not raise itself shows as
+<code>internal</code>, with its message and a line that says to re-run with <code>--verbose</code>. Verbose mode prints
+every subprocess and request on stderr, so it also shows where the failure came from.</p>
+<h2 id="error-codes">Error Codes</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Exit</th>
+<th>Retryable</th>
+<th>Next command</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>usage</code></td>
+<td>2</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>repair-refused</code></td>
+<td>2</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>checkpoint-mismatch</code></td>
+<td>2</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>checkpoint-unreadable</code></td>
+<td>2</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>internal</code></td>
+<td>1</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>probe</code></td>
+<td>1</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td><code>transport</code></td>
+<td>1</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td><code>convert</code></td>
+<td>1</td>
+<td>no</td>
+<td><code>drangler migrate convert --skip-unsupported</code></td>
+</tr>
+<tr>
+<td><code>workspace</code></td>
+<td>1</td>
+<td>no</td>
+<td><code>drangler build</code></td>
+</tr>
+<tr>
+<td><code>auth</code></td>
+<td>1</td>
+<td>no</td>
+<td><code>wrangler login</code></td>
+</tr>
+<tr>
+<td><code>backup</code></td>
+<td>1</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>restore</code></td>
+<td>1</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>refresh</code></td>
+<td>1</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td><code>refresh-dirty</code></td>
+<td>1</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>refresh-diverged</code></td>
+<td>1</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>build-step</code></td>
+<td>1</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td><code>repack</code></td>
+<td>1</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td><code>wrangler</code></td>
+<td>1</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td><code>modify</code></td>
+<td>1</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>claim</code></td>
+<td>1</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>recover-token</code></td>
+<td>1</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>invalidate</code></td>
+<td>1</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td><code>reconcile</code></td>
+<td>1</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td><code>sweep</code></td>
+<td>1</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td><code>audit</code></td>
+<td>1</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>git</code></td>
+<td>1</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>guard</code></td>
+<td>1</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>bastion</code></td>
+<td>1</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>export-unauthorized</code></td>
+<td>1</td>
+<td>no</td>
+<td><code>drangler recover-token</code></td>
+</tr>
+<tr>
+<td><code>export-missing</code></td>
+<td>1</td>
+<td>no</td>
+<td><code>drangler update</code></td>
+</tr>
+<tr>
+<td><code>export-unreplayable</code></td>
+<td>1</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>export-failed</code></td>
+<td>1</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td><code>export-torn</code></td>
+<td>1</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>eligibility-unmeasured</code></td>
+<td>1</td>
+<td>no</td>
+<td><code>drangler migrate eligibility --assume-worst</code></td>
+</tr>
+<tr>
+<td><code>rig-unavailable</code></td>
+<td>1</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td><code>export-stalled</code></td>
+<td>3</td>
+<td>no</td>
+<td><code>drangler migrate export --resume</code></td>
+</tr>
+<tr>
+<td><code>source-broken</code></td>
+<td>3</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>push-refused</code></td>
+<td>3</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>site-quarantined</code></td>
+<td>3</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>site-degraded</code></td>
+<td>3</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td><code>updb-halted</code></td>
+<td>3</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>updb-stalled</code></td>
+<td>3</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>reconcile-failed</code></td>
+<td>3</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>reconcile-refused</code></td>
+<td>3</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>sweep-refused</code></td>
+<td>3</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td><code>audit-broken</code></td>
+<td>3</td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>replay-stalled</code></td>
+<td>3</td>
+<td>no</td>
+<td></td>
+</tr>
+</tbody></table></div>
+<p>Some codes are raised without a row in this table, such as <code>unhealthy</code>, <code>unreachable</code> and
+<code>project-upload</code>. A finding exits <code>3</code>. Any other error exits <code>1</code>. Those codes report <code>retryable</code>
+as <code>false</code> and <code>next</code> as <code>null</code> unless the code that raised them sets a value.</p>
+				</div>
+				<nav class="docs-pager" aria-label="Previous and next pages"><a rel="prev" class="docs-pager-prev" href="configuration.html"><span class="docs-pager-label">Previous</span><strong>Configuration</strong><span>Global flags, config files, environment variables and workspaces.</span></a></nav>
+			</main>
+		</div>
+		<footer>
+			<a href="https://github.com/drupflare/drangler">github.com/drupflare/drangler</a>
+		</footer>
+		<script
+			src="render.js"
+			defer
+		></script>
+	</body>
+</html>

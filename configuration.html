@@ -1,0 +1,1025 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1"
+		/>
+		<title>Configuration - drangler</title>
+		<meta
+			name="description"
+			content="Global flags, config files, environment variables and workspaces."
+		/>
+		<link
+			rel="canonical"
+			href="https://cli.drupflare.com/configuration.html"
+		/>
+		<meta
+			property="og:type"
+			content="website"
+		/>
+		<meta
+			property="og:site_name"
+			content="drangler"
+		/>
+		<meta
+			property="og:url"
+			content="https://cli.drupflare.com/configuration.html"
+		/>
+		<meta
+			property="og:title"
+			content="Configuration - drangler"
+		/>
+		<meta
+			property="og:description"
+			content="Global flags, config files, environment variables and workspaces."
+		/>
+		<style>
+			:root {
+				color-scheme: light dark;
+				--fg: #1a1510;
+				--muted: #6a5f52;
+				--bg: #fffdfa;
+				--card: #ffffff;
+				--line: #ece3d8;
+				--accent: #0f766e;
+				--accent-strong: #14b8a6;
+				--glow: color-mix(in oklab, #14b8a6 18%, transparent);
+				--code-bg: #f8f2ea;
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--fg: #f3ede5;
+					--muted: #b0a494;
+					--bg: #100d09;
+					--card: #181410;
+					--line: #2c251c;
+					--accent: #5eead4;
+					--accent-strong: #2dd4bf;
+					--glow: color-mix(in oklab, #2dd4bf 22%, transparent);
+					--code-bg: #1d1812;
+				}
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				padding: 0 1.5rem 6rem;
+				background:
+					radial-gradient(60rem 30rem at 50% -10rem, var(--glow), transparent 70%),
+					var(--bg);
+				color: var(--fg);
+				font:
+					16px/1.7 ui-sans-serif,
+					system-ui,
+					-apple-system,
+					Segoe UI,
+					Roboto,
+					sans-serif;
+			}
+			.layout,
+			.site .bar,
+			footer {
+				max-width: 78rem;
+				margin: 0 auto;
+			}
+			main {
+				min-width: 0;
+				max-width: 52rem;
+			}
+			main:focus {
+				outline: none;
+			}
+			.docs-skip {
+				position: absolute;
+				left: 1rem;
+				top: -4rem;
+				z-index: 30;
+				padding: 0.5rem 1rem;
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--accent);
+			}
+			.docs-skip:focus {
+				top: 0.5rem;
+			}
+			.docs-sr {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				overflow: hidden;
+				clip-path: inset(50%);
+				white-space: nowrap;
+			}
+			:focus-visible {
+				outline: 2px solid var(--accent);
+				outline-offset: 2px;
+			}
+			.site {
+				margin: 0 -1.5rem 3rem;
+				padding: 0.75rem 1.5rem;
+				border-bottom: 1px solid var(--line);
+			}
+			.site .bar {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 0.25rem 1.25rem;
+			}
+			.site .brand {
+				display: flex;
+				align-items: center;
+				gap: 0.5rem;
+				margin-right: auto;
+				font-weight: 700;
+				letter-spacing: -0.01em;
+			}
+			.site .brand img {
+				width: 1.75rem;
+				height: 1.75rem;
+			}
+			.site a {
+				color: var(--muted);
+				font-size: 0.925rem;
+				text-decoration: none;
+			}
+			.site a:hover,
+			.site a[aria-current] {
+				color: var(--accent);
+			}
+			.site a.brand {
+				color: var(--fg);
+				font-size: 1.05rem;
+			}
+			.site .menu {
+				position: relative;
+			}
+			.site .menu summary {
+				color: var(--muted);
+				font-size: 0.925rem;
+				list-style: none;
+				cursor: pointer;
+			}
+			.site .menu summary::-webkit-details-marker {
+				display: none;
+			}
+			.site .menu summary::after {
+				content: ' \25BE';
+				font-size: 0.75em;
+			}
+			.site .menu summary:hover,
+			.site .menu[open] summary,
+			.site .menu[data-current] summary {
+				color: var(--accent);
+			}
+			.site .menu .panel {
+				position: absolute;
+				z-index: 10;
+				top: 1.9rem;
+				left: -0.75rem;
+				display: flex;
+				flex-direction: column;
+				min-width: 12rem;
+				padding: 0.5rem;
+				border: 1px solid var(--line);
+				border-radius: 0.7rem;
+				background: var(--card);
+				box-shadow: 0 0.75rem 2rem var(--glow);
+			}
+			.site .menu .panel a {
+				padding: 0.4rem 0.75rem;
+				border-radius: 0.4rem;
+			}
+			.site .menu .panel a:hover {
+				background: var(--code-bg);
+			}
+			.docs-menu,
+			.docs-close {
+				padding: 0.3rem 0.8rem;
+				border: 1px solid var(--line);
+				border-radius: 0.5rem;
+				background: var(--card);
+				color: var(--fg);
+				font: inherit;
+				font-size: 0.9rem;
+				cursor: pointer;
+			}
+			.docs-sidebar {
+				inset: 0 auto 0 0;
+				width: min(22rem, 88vw);
+				height: 100%;
+				max-height: none;
+				margin: 0;
+				padding: 1rem 1.25rem 2rem;
+				border: 0;
+				border-right: 1px solid var(--line);
+				overflow-y: auto;
+				background: var(--card);
+				color: var(--fg);
+			}
+			.docs-sidebar::backdrop {
+				background: rgb(0 0 0 / 0.45);
+			}
+			.docs-sidebar-head {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				margin-bottom: 1rem;
+				font-weight: 700;
+			}
+			.docs-nav details {
+				margin: 0;
+			}
+			.docs-nav summary {
+				padding: 0.35rem 0;
+				list-style: none;
+				cursor: pointer;
+			}
+			.docs-nav summary::-webkit-details-marker {
+				display: none;
+			}
+			.docs-nav summary::before {
+				content: '\25B8';
+				display: inline-block;
+				width: 1rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+			}
+			.docs-nav details[open] > summary::before {
+				content: '\25BE';
+			}
+			.docs-group > summary {
+				margin-top: 0.5rem;
+				color: var(--muted);
+				font-size: 0.8rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-section {
+				margin-left: 0.75rem;
+			}
+			.docs-section > summary {
+				font-size: 0.9rem;
+				font-weight: 600;
+			}
+			.docs-nav ul {
+				margin: 0 0 0.5rem;
+				padding: 0 0 0 1rem;
+				list-style: none;
+			}
+			.docs-nav li {
+				margin: 0;
+			}
+			.docs-nav li a {
+				display: block;
+				padding: 0.25rem 0.6rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+				line-height: 1.4;
+				text-decoration: none;
+			}
+			.docs-nav li a:hover {
+				color: var(--accent);
+			}
+			.docs-nav li a[aria-current] {
+				border-left-color: var(--accent-strong);
+				color: var(--accent);
+				font-weight: 600;
+			}
+			.docs-nav .docs-ext::after {
+				content: ' \2197';
+				font-size: 0.8em;
+			}
+			.docs-desc {
+				display: block;
+				padding: 0 0.6rem 0.4rem;
+				border-left: 2px solid var(--line);
+				color: var(--muted);
+				font-size: 0.78rem;
+				line-height: 1.4;
+			}
+			@media (min-width: 64rem) {
+				.layout {
+					display: grid;
+					grid-template-columns: 17rem minmax(0, 1fr);
+					gap: 3rem;
+				}
+				.docs-menu,
+				.docs-close {
+					display: none;
+				}
+				.docs-sidebar {
+					position: sticky;
+					top: 1.5rem;
+					display: block;
+					inset: auto;
+					align-self: start;
+					width: auto;
+					height: auto;
+					max-height: calc(100vh - 3rem);
+					padding: 0 0.5rem 1rem 0;
+					border: 0;
+					background: transparent;
+				}
+				.docs-sidebar-head {
+					display: none;
+				}
+			}
+			@media (prefers-reduced-motion: no-preference) and (max-width: 63.99rem) {
+				.docs-sidebar {
+					transform: translateX(-100%);
+					transition:
+						transform 0.2s ease,
+						overlay 0.2s allow-discrete,
+						display 0.2s allow-discrete;
+				}
+				.docs-sidebar:popover-open {
+					transform: none;
+				}
+				@starting-style {
+					.docs-sidebar:popover-open {
+						transform: translateX(-100%);
+					}
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				* {
+					transition: none !important;
+					animation: none !important;
+				}
+			}
+			.docs-pager {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+				gap: 0.85rem;
+				margin: 3rem 0 0;
+			}
+			.docs-pager a {
+				display: block;
+				padding: 0.85rem 1.1rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+			}
+			.docs-pager a:hover {
+				border-color: var(--accent-strong);
+			}
+			.docs-pager-next {
+				text-align: right;
+			}
+			.docs-pager .docs-pager-label {
+				display: block;
+				color: var(--accent);
+				font-size: 0.78rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			.docs-pager strong {
+				display: block;
+			}
+			.docs-pager a > span:last-child {
+				color: var(--muted);
+				font-size: 0.85rem;
+				line-height: 1.45;
+			}
+			h1 {
+				margin: 0 0 0.5rem;
+				font-size: 2.5rem;
+				letter-spacing: -0.03em;
+			}
+			.badges {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.4rem;
+				margin: 0 0 2rem;
+			}
+			.badges img {
+				vertical-align: middle;
+			}
+			.links {
+				display: grid;
+				gap: 0.85rem;
+				grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+				margin: 0 0 1.5rem;
+			}
+			h2.group {
+				margin: 2rem 0 0.75rem;
+				color: var(--muted);
+				font-size: 0.95rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+			a.card {
+				display: block;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+				color: inherit;
+				text-decoration: none;
+				transition:
+					border-color 0.15s,
+					box-shadow 0.15s;
+			}
+			a.card:hover {
+				border-color: var(--accent-strong);
+				box-shadow: 0 0 36px -10px var(--glow);
+			}
+			a.card strong {
+				display: block;
+				font-size: 1.02rem;
+			}
+			a.card span {
+				color: var(--muted);
+				font-size: 0.875rem;
+				line-height: 1.5;
+			}
+
+			.readme {
+				overflow-wrap: break-word;
+			}
+			.readme h1 {
+				margin: 0 0 1.25rem;
+			}
+			.readme h2 {
+				margin: 3rem 0 1rem;
+				padding-bottom: 0.4rem;
+				border-bottom: 1px solid var(--line);
+				font-size: 1.55rem;
+				letter-spacing: -0.01em;
+			}
+			.readme h3 {
+				margin: 2rem 0 0.75rem;
+				font-size: 1.2rem;
+			}
+			.readme a {
+				color: var(--accent);
+				text-underline-offset: 0.2em;
+			}
+			.readme hr {
+				margin: 3rem 0;
+				border: 0;
+				border-top: 1px solid var(--line);
+			}
+			.readme blockquote {
+				margin: 1.5rem 0;
+				padding: 0.25rem 0 0.25rem 1.25rem;
+				border-left: 3px solid var(--accent-strong);
+				color: var(--muted);
+			}
+			.readme ul,
+			.readme ol {
+				padding-left: 1.4rem;
+			}
+			.readme li {
+				margin: 0.35rem 0;
+			}
+			.readme li::marker {
+				color: var(--accent-strong);
+			}
+			.readme .toc {
+				margin: 1.5rem 0 2rem;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme .toc ol {
+				columns: 2 15rem;
+				margin: 0.5rem 0 0;
+			}
+			.readme code {
+				font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+			}
+			.readme :not(pre) > code {
+				padding: 0.15em 0.4em;
+				border-radius: 0.35rem;
+				background: var(--code-bg);
+				font-size: 0.85em;
+				overflow-wrap: anywhere;
+			}
+			.readme pre {
+				margin: 1.25rem 0;
+				padding: 1rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				overflow-x: auto;
+				background: var(--code-bg);
+				font-size: 0.85rem;
+				line-height: 1.6;
+			}
+			.readme pre code {
+				display: block;
+			}
+
+			.readme .shiki,
+			.readme .shiki span {
+				color: var(--shiki-light);
+				background-color: var(--shiki-light-bg);
+			}
+			@media (prefers-color-scheme: dark) {
+				.readme .shiki,
+				.readme .shiki span {
+					color: var(--shiki-dark);
+					background-color: var(--shiki-dark-bg);
+				}
+			}
+
+			.readme .table {
+				overflow-x: auto;
+				margin: 1.25rem 0;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+			}
+			.readme table {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 0.925rem;
+			}
+			.readme th,
+			.readme td {
+				padding: 0.55rem 0.9rem;
+				border-bottom: 1px solid var(--line);
+				text-align: left;
+				vertical-align: top;
+			}
+			.readme th {
+				background: var(--code-bg);
+				font-weight: 600;
+				white-space: nowrap;
+			}
+			.readme tbody tr:last-child td {
+				border-bottom: 0;
+			}
+			.readme p img {
+				max-width: 100%;
+				vertical-align: middle;
+			}
+			.readme .docs-render {
+				margin: 1.25rem 0;
+				overflow-x: auto;
+				text-align: center;
+			}
+			.readme .docs-render svg {
+				max-width: 100%;
+				height: auto;
+			}
+			.readme details {
+				margin: 1.25rem 0;
+				padding: 0.25rem 1.25rem;
+				border: 1px solid var(--line);
+				border-radius: 0.8rem;
+				background: var(--card);
+			}
+			.readme summary {
+				margin: 0.5rem 0;
+				font-weight: 600;
+				cursor: pointer;
+			}
+
+			footer {
+				margin-top: 4rem;
+				padding-top: 1.5rem;
+				border-top: 1px solid var(--line);
+				color: var(--muted);
+				font-size: 0.9rem;
+			}
+			footer a {
+				color: inherit;
+			}
+		</style>
+	</head>
+	<body>
+		<a
+			class="docs-skip"
+			href="#docs-main"
+			>Skip to content</a
+		>
+		<header class="site">
+			<div class="bar">
+				<button
+					type="button"
+					class="docs-menu"
+					popovertarget="docs-sidebar"
+				>
+					Menu
+				</button>
+				<a
+					class="brand"
+					href="index.html"
+				>
+					drangler
+				</a>
+				<details class="menu"><summary>Start</summary><div class="panel"><a href="install.html">Install</a><a href="new-site.html">Start a New Site</a><a href="add-code.html">Add Code</a></div></details>
+				<details class="menu"><summary>Run</summary><div class="panel"><a href="operate.html">Check and Repair</a><a href="upgrade.html">Upgrade</a><a href="domains-mail.html">Domains and Mail</a><a href="bastion.html">Self-Hosting with bastion</a><a href="dashboard.html">Dashboard Commands</a></div></details>
+				<details class="menu"><summary>Migrate</summary><div class="panel"><a href="migrate/preview.html">Preview a Copy</a><a href="migrate/to-workers.html">Move to Drupflare</a><a href="migrate/back-to-server.html">Move Back to a Server</a></div></details>
+				<details class="menu" data-current><summary>Reference</summary><div class="panel"><a href="commands.html">Commands</a><a href="configuration.html" aria-current="page">Configuration</a><a href="errors.html">Errors and Exit Codes</a><a href="api/index.html">API Reference</a></div></details>
+				<a href="https://github.com/drupflare/drangler">GitHub</a>
+			</div>
+		</header>
+		<div class="layout">
+			<div class="docs-sidebar" id="docs-sidebar" popover>
+<div class="docs-sidebar-head"><span>Documentation</span><button type="button" class="docs-close" popovertarget="docs-sidebar" popovertargetaction="hide">Close</button></div>
+<nav class="docs-nav" aria-label="Documentation"><details class="docs-group"><summary>Getting Started</summary><ul><li><a href="index.html">Overview</a></li><li><a href="install.html">Install</a></li><li><a href="new-site.html">Start a New Site</a></li><li><a href="add-code.html">Add Code</a></li></ul></details><details class="docs-group"><summary>Running a Site</summary><ul><li><a href="operate.html">Check and Repair</a></li><li><a href="upgrade.html">Upgrade</a></li><li><a href="domains-mail.html">Domains and Mail</a></li><li><a href="bastion.html">Self-Hosting with bastion</a></li><li><a href="dashboard.html">Dashboard Commands</a></li></ul></details><details class="docs-group"><summary>Moving a Site</summary><ul><li><a href="migrate/preview.html">Preview a Copy</a></li><li><a href="migrate/to-workers.html">Move to Drupflare</a></li><li><a href="migrate/back-to-server.html">Move Back to a Server</a></li></ul></details><details class="docs-group" open><summary>Reference</summary><ul><li><a href="commands.html">Commands</a></li><li><a href="configuration.html" aria-current="page">Configuration</a><span class="docs-desc">Global flags, config files, environment variables and workspaces.</span></li><li><a href="errors.html">Errors and Exit Codes</a></li><li><a href="api/index.html">API Reference</a><span class="docs-desc">The TypeScript modules under src/, generated by TypeDoc.</span></li><li><a class="docs-ext" href="https://docs.drupflare.com" rel="noopener">Worker Documentation<span class="docs-sr"> (external link)</span></a><span class="docs-desc">The architecture of the site drangler manages.</span></li></ul></details></nav>
+</div>
+			<main
+				id="docs-main"
+				tabindex="-1"
+			>
+				
+				<div class="readme">
+					<h1 id="configuration">Configuration</h1>
+<p>Set global flags, environment variables and a project config file, and find where each token is
+stored. This page also covers workspaces, <code>validate</code>, and the config checks.</p>
+<nav class="toc" aria-label="Contents"><strong>Contents</strong><ol><li><a href="#how-a-setting-resolves">How a Setting Resolves</a></li><li><a href="#the-project-file">The Project File</a></li><li><a href="#profiles">Profiles</a></li><li><a href="#global-flags">Global Flags</a></li><li><a href="#environment-variables">Environment Variables</a></li><li><a href="#where-tokens-live">Where Tokens Live</a></li><li><a href="#workspaces">Workspaces</a></li><li><a href="#validate">Validate</a></li><li><a href="#config-checks">Config Checks</a></li></ol></nav><h2 id="how-a-setting-resolves">How a Setting Resolves</h2>
+<p>Every setting resolves in the same order, most specific first:</p>
+<ol>
+<li>A flag, such as <code>--site</code>.</li>
+<li>The environment variable for that setting, such as <code>DRANGLER_SITE</code>.</li>
+<li>A <code>drangler.json</code> in the nearest directory above the working directory.</li>
+<li>The global config at <code>$XDG_CONFIG_HOME/drangler/config.json</code>, or <code>~/.config/drangler/config.json</code>
+when <code>XDG_CONFIG_HOME</code> is not set.</li>
+<li>The built-in default.</li>
+</ol>
+<p><code>drangler config where</code> prints which file or variable supplied each value and lists the files it
+searched.</p>
+<h2 id="the-project-file">The Project File</h2>
+<p><code>drangler.json</code> holds the settings a project shares. It is meant to be committed, so it never holds
+a token.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">{</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  "site"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: { </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">"origin"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"https://my-site.example"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">, </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">"name"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"site"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> },</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  "module"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: { </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">"root"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"."</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">, </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">"package"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"mantle2"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> },</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  "workspace"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">".drupflare/worker"</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre><div class="table"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>site.origin</code></td>
+<td>The site&#39;s origin, such as <code>https://my-site.example</code>.</td>
+</tr>
+<tr>
+<td><code>site.name</code></td>
+<td>The Durable Object identity, when the site does not resolve it.</td>
+</tr>
+<tr>
+<td><code>module.root</code>, <code>module.package</code></td>
+<td>Where a module project lives and its package name, for <code>modify</code>.</td>
+</tr>
+<tr>
+<td><code>workspace</code></td>
+<td>The <code>drupflare/worker</code> checkout to build in.</td>
+</tr>
+<tr>
+<td><code>account</code></td>
+<td>The Cloudflare account ID to act on.</td>
+</tr>
+<tr>
+<td><code>dashboard.site</code>, <code>dashboard.organization</code>, <code>dashboard.url</code></td>
+<td>The dashboard site this project is linked to, written by <code>sites link</code>.</td>
+</tr>
+</tbody></table></div>
+<p><code>drangler init</code> writes this file after asking at most five questions. <code>drangler modify init</code> writes
+the <code>module</code> block, and <code>drangler sites link</code> writes the <code>dashboard</code> block.</p>
+<h2 id="profiles">Profiles</h2>
+<p>A profile is a named block that overrides settings for one environment. Put it under <code>profiles</code> in
+either config file and select it with <code>--profile &lt;name&gt;</code> or <code>DRANGLER_PROFILE</code>.</p>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">{</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  "site"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: { </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">"origin"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"https://my-site.example"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> },</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">  "profiles"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: {</span></span>
+<span class="line"><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">    "staging"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: { </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">"site"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: { </span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF">"origin"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">: </span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF">"https://staging.example.org"</span><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8"> } }</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre><p>If you name a profile that no config file defines, drangler stops and names the files it checked.
+That error catches a typo before a command runs against the wrong site.</p>
+<h2 id="global-flags">Global Flags</h2>
+<p>These flags work on every command:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--json</code></td>
+<td>Stdout is one JSON object, the same one the text output comes from.</td>
+</tr>
+<tr>
+<td><code>--quiet</code>, <code>-q</code></td>
+<td>Suppress progress on stderr. The report still prints.</td>
+</tr>
+<tr>
+<td><code>--verbose</code>, <code>-v</code></td>
+<td>Print every subprocess and request line on stderr.</td>
+</tr>
+<tr>
+<td><code>--site &lt;origin&gt;</code></td>
+<td>The site to act on. Always an origin, never a bare name.</td>
+</tr>
+<tr>
+<td><code>--site-name &lt;n&gt;</code></td>
+<td>The Durable Object identity, when the site does not resolve it.</td>
+</tr>
+<tr>
+<td><code>--profile &lt;name&gt;</code></td>
+<td>Which profile block to read.</td>
+</tr>
+<tr>
+<td><code>--config-file &lt;p&gt;</code></td>
+<td>A config file to read instead of the search.</td>
+</tr>
+<tr>
+<td><code>--workspace &lt;dir&gt;</code></td>
+<td>The <code>drupflare/worker</code> checkout to work in.</td>
+</tr>
+<tr>
+<td><code>--account &lt;id&gt;</code></td>
+<td>The Cloudflare account to act on.</td>
+</tr>
+<tr>
+<td><code>--yes</code>, <code>-y</code></td>
+<td>Confirm a change to something live without being asked.</td>
+</tr>
+<tr>
+<td><code>--dry-run</code></td>
+<td>Print the plan and execute nothing.</td>
+</tr>
+<tr>
+<td><code>--timeout &lt;ms&gt;</code></td>
+<td>The per-request timeout. Default 15000.</td>
+</tr>
+<tr>
+<td><code>--token &lt;token&gt;</code></td>
+<td>The owner token. Also read from <code>DRUPFLARE_OWNER_TOKEN</code>.</td>
+</tr>
+</tbody></table></div>
+<p><code>--quiet</code> and <code>--verbose</code> together is a usage error. Pass one of them.</p>
+<p><code>--site</code> takes an origin and has no default. A site works out its own identity from the host it
+answers on. If you pass a bare word, drangler asks for <code>--site-name</code> instead.</p>
+<h2 id="environment-variables">Environment Variables</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Sets</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>DRANGLER_SITE</code></td>
+<td><code>--site</code></td>
+</tr>
+<tr>
+<td><code>DRANGLER_SITE_NAME</code></td>
+<td><code>--site-name</code></td>
+</tr>
+<tr>
+<td><code>DRANGLER_PROFILE</code></td>
+<td><code>--profile</code></td>
+</tr>
+<tr>
+<td><code>DRANGLER_WORKSPACE</code></td>
+<td><code>--workspace</code></td>
+</tr>
+<tr>
+<td><code>DRANGLER_WORKER_SOURCE</code></td>
+<td><code>--source</code>, where the worker is cloned from.</td>
+</tr>
+<tr>
+<td><code>DRANGLER_WORKER_REF</code></td>
+<td><code>--ref</code>, the branch or tag to clone.</td>
+</tr>
+<tr>
+<td><code>DRANGLER_WORKER_EDGE</code></td>
+<td><code>--edge</code>, the prerelease branch.</td>
+</tr>
+<tr>
+<td><code>DRANGLER_DOCKER_ARGS</code></td>
+<td>Extra arguments for the composer container in <code>build --project</code>. Default <code>--memory 4g</code>.</td>
+</tr>
+<tr>
+<td><code>CLOUDFLARE_ACCOUNT_ID</code>, <code>CF_ACCOUNT_ID</code></td>
+<td><code>--account</code></td>
+</tr>
+<tr>
+<td><code>DRUPFLARE_OWNER_TOKEN</code></td>
+<td><code>--token</code></td>
+</tr>
+<tr>
+<td><code>DRUPFLARE_API_KEY</code></td>
+<td><code>--dashboard-key</code></td>
+</tr>
+<tr>
+<td><code>DRUPFLARE_DASHBOARD_URL</code></td>
+<td><code>--dashboard-url</code>. Must be <code>https</code>, except for <code>127.0.0.1</code> and <code>localhost</code>.</td>
+</tr>
+<tr>
+<td><code>CF_ACCESS_CLIENT_ID</code>, <code>CF_ACCESS_CLIENT_SECRET</code></td>
+<td>A Cloudflare Access service token for a dashboard behind Access. Both must be set.</td>
+</tr>
+<tr>
+<td><code>DRANGLER_PREVIEW_*</code></td>
+<td>The answers <code>preview</code> reads when a flag is not given. See <a href="migrate/preview.html">Preview a Copy</a>.</td>
+</tr>
+</tbody></table></div>
+<h2 id="where-tokens-live">Where Tokens Live</h2>
+<p>drangler keeps two kinds of credential. Neither one goes in <code>drangler.json</code>.</p>
+<p><strong>The owner token</strong> authorizes the owner routes on one site. A command looks for it in this order:</p>
+<ol>
+<li><code>--token</code></li>
+<li><code>DRUPFLARE_OWNER_TOKEN</code></li>
+<li>The system keychain, under the service <code>drupflare-owner-token</code> with the site origin as the account.</li>
+<li>The global config, under <code>sites[&quot;&lt;origin&gt;&quot;].ownerToken</code>, at mode <code>0600</code>.</li>
+</ol>
+<p><code>drangler site claim</code> stores the token in the keychain. A token already in the config file is not
+copied into the keychain on first use. <code>drangler recover-token --store</code> replaces a lost token
+explicitly. With no keychain on the machine, drangler prints one line on stderr and uses the config
+file.</p>
+<p><strong>The dashboard key</strong> signs you in to the Drupflare dashboard. A command looks for it in this
+order:</p>
+<ol>
+<li><code>--dashboard-key</code></li>
+<li><code>DRUPFLARE_API_KEY</code></li>
+<li>The system keychain, under the service <code>drupflare-dashboard</code> with the dashboard origin as the
+account.</li>
+<li>The global config, under <code>dashboards[&quot;&lt;origin&gt;&quot;]</code>, at mode <code>0600</code>.</li>
+</ol>
+<h2 id="workspaces">Workspaces</h2>
+<p>A workspace is a checkout of <a href="https://github.com/drupflare/worker"><code>drupflare/worker</code></a> with its
+generated files in place. The generated files are the Drupal packs and the PHP interpreter. Neither
+is in the repository. The <code>build</code>, <code>dev</code>, <code>deploy</code> and <code>validate</code> commands use a workspace.</p>
+<p>drangler finds the workspace in this order:</p>
+<ol>
+<li><code>--workspace</code></li>
+<li><code>DRANGLER_WORKSPACE</code></li>
+<li>The working directory, when it is already a worker checkout.</li>
+<li><code>.drupflare/worker</code> under the working directory.</li>
+</ol>
+<p><code>drangler build</code> runs four steps. Each step checks the disk for its own output, so an interrupted
+build resumes at the step that did not finish.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Command</th>
+<th>Skipped when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>clone</code></td>
+<td><code>git clone --depth 1 --branch ...</code></td>
+<td>The workspace is already a checkout.</td>
+</tr>
+<tr>
+<td><code>refresh</code></td>
+<td><code>git fetch</code> and <code>merge --ff-only</code></td>
+<td>Not asked for. Pass <code>--refresh</code>.</td>
+</tr>
+<tr>
+<td><code>install</code></td>
+<td><code>bun install</code></td>
+<td><code>node_modules</code> is populated.</td>
+</tr>
+<tr>
+<td><code>hydrate</code></td>
+<td><code>bun run hydrate</code></td>
+<td>Every generated file is on disk.</td>
+</tr>
+</tbody></table></div>
+<p><code>--source</code> takes a local path as well as a URL, which is how you build from a fork or an offline
+copy. <code>--refresh</code> fetches and fast-forwards an existing checkout. It stops when the checkout has
+uncommitted changes. <code>--force</code> runs <code>install</code> and <code>hydrate</code> again. It never re-clones, and drangler
+never deletes a workspace. For a fresh tree, point <code>--workspace</code> at a new directory.</p>
+<p>A release build is the default. <code>--edge [branch]</code> builds from a branch instead, and takes its
+rolling payload from the CDN. The payload changes on every push to that branch, so two builds an
+hour apart can differ. <code>--edge</code> works on <code>build</code>, <code>dev</code>, <code>deploy</code> and <code>preview</code>. It refuses
+<code>--from</code> and <code>--from-source</code>, because those name other bytes.</p>
+<h2 id="validate">Validate</h2>
+<p><code>drangler validate</code> runs five checks against a workspace. A check that could not run is reported as
+such, not as a pass.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Check</th>
+<th>What it proves</th>
+<th>Runs for</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>workspace</code></td>
+<td><code>package.json</code> names <code>@drupflare/worker</code>.</td>
+<td>dev, deploy</td>
+</tr>
+<tr>
+<td><code>artifacts</code></td>
+<td>Every generated path is on disk, the interpreter included.</td>
+<td>dev, deploy</td>
+</tr>
+<tr>
+<td><code>config</code></td>
+<td>The wrangler config has none of the blockers this project has shipped with.</td>
+<td>dev, deploy</td>
+</tr>
+<tr>
+<td><code>scrub</code></td>
+<td>The per-file pack holds no seeded secret.</td>
+<td>deploy</td>
+</tr>
+<tr>
+<td><code>bundle</code></td>
+<td><code>wrangler deploy --dry-run</code> fits the Worker size limit.</td>
+<td>deploy</td>
+</tr>
+</tbody></table></div>
+<p><code>dev</code> runs three checks and <code>deploy</code> runs all five. <code>dev</code> never uploads, so the size limit does not
+apply to it. <code>--only workspace,config</code> runs a subset. <code>--skip-validate</code> on <code>dev</code> or <code>deploy</code> skips
+the gate entirely.</p>
+<p>Run it on its own with <code>drangler validate</code>. Exit <code>3</code> means a check found a problem, and exit <code>1</code>
+means a check could not run.</p>
+<h2 id="config-checks">Config Checks</h2>
+<p>These commands read a <code>wrangler.jsonc</code> file.</p>
+<h3 id="config-check">config check</h3>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> config</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> check</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> wrangler.jsonc</span></span>
+<span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> config</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> check</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> wrangler.jsonc</span><span style="--shiki-light:#005CC5;--shiki-dark:#79B8FF"> --plan</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> paid</span></span></code></pre><p>Scores the config against deployments that shipped wrong before. <code>--plan free</code>, <code>paid</code> or <code>unknown</code>
+states the Cloudflare plan instead of looking it up.</p>
+<h3 id="config-levers">config levers</h3>
+<p><code>drangler config levers &lt;file&gt;</code> reports the optional levers the config declares and the state of
+each. Every lever is off by default, and the site runs correctly without any of them. An unset lever
+is reported, not warned about.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Lever</th>
+<th>Unset</th>
+<th>Set</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>FILES_PUBLIC_URL</code></td>
+<td>Every file is served through the Worker, at one request each.</td>
+<td>Mirrored public files link to that origin.</td>
+</tr>
+<tr>
+<td><code>ASSET_AGGREGATES</code></td>
+<td>A stored page keeps the tags Drupal emitted.</td>
+<td>Only <code>1</code> turns it on. It needs <code>assets/agg/</code>.</td>
+</tr>
+<tr>
+<td><code>SWEEP</code></td>
+<td>On, which is the default.</td>
+<td><code>0</code> switches the sweep off.</td>
+</tr>
+<tr>
+<td><code>SWEEP_ROWS_FRACTION</code></td>
+<td>0.25 of each daily meter.</td>
+<td>The share of the day&#39;s rows one sweep may spend.</td>
+</tr>
+</tbody></table></div>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span>$ drangler config levers wrangler.jsonc --check</span></span>
+<span class="line"><span>config  wrangler.jsonc</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>lever                declared               state</span></span>
+<span class="line"><span>-------------------  ---------------------  ---------------------------------------------------------</span></span>
+<span class="line"><span>FILES_PUBLIC_URL     https://files.example  mirrored public files are linked at https://files.example</span></span>
+<span class="line"><span>ASSET_AGGREGATES     unset                  a stored page keeps the tags Drupal emitted</span></span>
+<span class="line"><span>SWEEP                1                      on</span></span>
+<span class="line"><span>SWEEP_ROWS_FRACTION  unset                  0.25 of each daily meter</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>files origin  https://files.example</span></span>
+<span class="line"><span>answered      yes, HTTP 404</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>notes</span></span>
+<span class="line"><span>  - any status counts as an answer here; an R2 bucket origin has no object at / and a 404 there is normal</span></span></code></pre><p><code>--check</code> requests the origin that <code>FILES_PUBLIC_URL</code> names and reports what answered. Any HTTP
+status counts as an answer, because a bucket origin has no object at <code>/</code>. An origin that does not
+answer is reported, and the command still exits <code>0</code>. The site serves those files through the Worker
+either way.</p>
+<p>The levers reflect the config file, not the live site. <code>ASSET_AGGREGATES</code> can also be set in the
+site&#39;s <code>CONFIG_KV</code> namespace, and that value wins on a running site. The other three apply only when
+you deploy.</p>
+<p>Any other <code>vars</code> entry is echoed as declared. A variable whose name looks like a credential shows as
+<code>set</code> and is never printed.</p>
+<h3 id="config-where">config where</h3>
+<pre class="shiki shiki-themes github-light github-dark" style="--shiki-light:#24292e;--shiki-dark:#e1e4e8;--shiki-light-bg:#fff;--shiki-dark-bg:#24292e" tabindex="0"><code><span class="line"><span style="--shiki-light:#6F42C1;--shiki-dark:#B392F0">drangler</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> config</span><span style="--shiki-light:#032F62;--shiki-dark:#9ECBFF"> where</span></span></code></pre><p>Prints which file or variable supplied each setting, and every file it searched.</p>
+				</div>
+				<nav class="docs-pager" aria-label="Previous and next pages"><a rel="prev" class="docs-pager-prev" href="commands.html"><span class="docs-pager-label">Previous</span><strong>Commands</strong><span>Every command and what it writes.</span></a><a rel="next" class="docs-pager-next" href="errors.html"><span class="docs-pager-label">Next</span><strong>Errors and Exit Codes</strong><span>What each exit code means and what an error carries.</span></a></nav>
+			</main>
+		</div>
+		<footer>
+			<a href="https://github.com/drupflare/drangler">github.com/drupflare/drangler</a>
+		</footer>
+		<script
+			src="render.js"
+			defer
+		></script>
+	</body>
+</html>
