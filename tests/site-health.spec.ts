@@ -279,9 +279,11 @@ describe('readContainerCid, against a real worker checkout', () => {
 		expect(read, 'no reading from a checkout that has both artifacts').not.toBeNull();
 		expect(read?.packHash).toMatch(/^[0-9a-f]{16}$/);
 		expect(read?.rowCid).toContain('service_container:prod:');
-		// this checkout is expected to AGREE, so the finding must not fire on it
-		expect(read?.rowCid).toContain(read?.packHash ?? 'no-hash');
-		expect(siteFindings(inputs({ container: read })).map((f) => f.id)).toEqual([]);
+		// a checkout mid-rebuild disagrees, which is the worker's state and the finding's job
+		const agrees = read!.rowCid.includes(read!.packHash);
+		expect(siteFindings(inputs({ container: read })).map((f) => f.id)).toEqual(
+			agrees ? [] : ['site.container-cid-stale']
+		);
 	});
 
 	it('answers null for a directory that is not a worker checkout', () => {
