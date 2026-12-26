@@ -42,7 +42,7 @@ pointing at it. drangler checks the version and stops if it's older. The server 
 wrangler.
 
 1. On the server, set bastion up if you haven't, and create the tenant that will own the site.
-   Give each site its own tenant, because bastion serves only a tenant's first site:
+   One tenant can hold several sites, which then share its process and limits:
 
    ```sh
    bastion init
@@ -105,8 +105,10 @@ drangler bastion deploy docs.example.org --on admin@server.example.com --tenant 
 ```
 
 drangler builds it with `bunx wrangler deploy --dry-run`, so run the project's own build first if
-it has one, as Nuxt does. Cron triggers don't run on bastion, and it names any binding it can't
-provide. As on Cloudflare, files listed in the assets folder's `.assetsignore` aren't published.
+it has one, as Nuxt does. Cron triggers run on bastion in UTC, and it names any binding it can't
+provide. As on Cloudflare, the assets folder's `_headers` and `_redirects` apply, and files listed
+in its `.assetsignore` aren't published. D1 migration files travel with the Worker, and bastion
+applies the new ones before the site starts.
 
 ## Variables and Secrets
 

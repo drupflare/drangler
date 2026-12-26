@@ -591,8 +591,8 @@ login minted, and the dashboard decides what that key may do. They hold no owner
   validates everything that becomes remote command text. The project is built HERE and shipped as
   one archive of modules, assets and a `wrangler.jsonc`, so bastion 1.1.0 reads vars and bindings
   from it and the box needs no wrangler. Older bastion is refused before anything is built: 1.0.1
-  installed no assets and its `deploy` changed nothing that was served. bastion runs only a
-  tenant's first site, so a new site on a taken tenant is refused. The worker's release
+  installed no assets and its `deploy` changed nothing that was served. D1 migration files are
+  copied into the archive, one folder per database. The worker's release
   archive is a hydrate payload with no JavaScript; bastion records it and cannot start it.
 - **`heal` can fix exactly one thing**, and it is clearing a quarantine through `/health?clear=1`. A
   rollback stays on the site: `shouldRollback()` refuses far more often than it agrees and names its
