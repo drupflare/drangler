@@ -120,34 +120,43 @@ rest of the file.
 ## Push Code
 
 ```sh
-drangler sites push --dry-run
-drangler sites push --yes --wait
+drangler push --dry-run
+drangler push --yes --wait
 ```
 
-`push` reads the folder you give it, or the current folder, and picks a route from the files it
-finds. It prints the route before it sends anything.
+`push` makes the site's code match a folder. It takes a single module or theme, or a Drupal project
+with `modules/custom`, `themes/custom` or `profiles/custom`, also under `web/`. In a linked project
+it goes through the dashboard. Anywhere else it goes to `--site` with the site's owner token; see
+[Add Code](add-code.md). `sites push` and `modify upload` are the same command.
 
-| Project                                                                   | Route                                                       | Site kind |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------- | --------- |
-| A `wrangler.jsonc` or `wrangler.json` whose `main` is a built `.js` file  | `POST /orgs/{org}/custom-bundles`, then `POST .../bundle`   | `custom`  |
-| `modules/custom`, `themes/custom` or `profiles/custom`, also under `web/` | `POST .../modify`, one request per module, theme or profile | `drupal`  |
+Each module, theme or profile is sent whole. A file the site holds but your folder lacks is removed
+from the site, and a module your folder does not contain is left alone. Tests and other files the
+site cannot mount are left out. Through the dashboard, a module with more than 500 files or more
+than 1 MiB of JSON is refused, and so is a file that is not UTF-8 text. `--only <name...>` pushes
+some modules. `--message` sets the note kept in the code history.
 
-If a folder fits both, `--kind worker` or `--kind drupal` picks one.
+A real push asks for confirmation, or takes `--yes`. It reads the code history first, to show what
+the site runs now, and it checks that the site kind matches the project.
 
-**Worker push.** drangler sends the config, `main`, the folder that holds `main`, and the folder
-named by `assets.directory`, as one `.tar.gz`. It never includes `node_modules`, `.git`, `.wrangler`,
-`.env*` or `.dev.vars*`. The archive can be up to 16 MiB, or 40 MiB unpacked with 20,000 files.
-drangler refuses a larger build before it uploads. The dashboard checks the bundle. A blocking
-finding stops the push and is printed. The earlier bundle stays in the code history.
+A site has one source of code. When a repository is connected to it, `push` refuses and names the
+repository; commit there, and the site pulls the change.
 
-**Drupal push.** drangler sends each module, theme or profile whole. A file the site holds but your
-folder lacks is removed from the site. A module your folder does not contain is left alone. A module
-with more than 500 files, or more than 1 MiB of JSON, is refused. A file that is not UTF-8 text is
-refused by name. `--only <name...>` pushes some modules. `--note` sets the note kept in the code
-history.
+## Deploy a Worker Project
 
-A real push needs `--yes`. It reads the code history first, to show what the site runs now, and it
-checks that the site kind matches the project.
+```sh
+drangler deploy --to campus-app --dry-run
+drangler deploy --to campus-app --yes --wait
+```
+
+`deploy` sends a Worker project to a `custom` site when you name one with `--to`, or when the folder
+is linked to a site and holds a `wrangler.jsonc` or `wrangler.json`. `--project <dir>` picks another
+folder. A `drupflare/worker` checkout still deploys to your own Cloudflare account.
+
+drangler sends the config, `main`, the folder that holds `main`, and the folder named by
+`assets.directory`, as one `.tar.gz`. It never includes `node_modules`, `.git`, `.wrangler`, `.env*`
+or `.dev.vars*`. The archive can be up to 16 MiB, or 40 MiB unpacked with 20,000 files; a larger
+build is refused before it uploads. The dashboard checks the bundle, and a blocking finding stops
+the deploy. The earlier bundle stays in the code history.
 
 ```sh
 drangler sites revisions # the code history, newest first

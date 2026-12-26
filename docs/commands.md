@@ -12,7 +12,7 @@ on stdout.
 | `build`           | Clone `drupflare/worker` and build it. `--project` builds a composer project.            |
 | `validate`        | Check that everything `dev` or `deploy` needs is in place.                               |
 | `dev`             | Build if needed, validate, then run a local Drupal under `wrangler dev`.                 |
-| `deploy`          | Build if needed, validate, then deploy to your Cloudflare account.                       |
+| `deploy`          | Deploy to your Cloudflare account, or send a Worker project to a dashboard site.         |
 | `update [worker]` | Move a checkout to another drupflare version, and the worker running it.                 |
 | `status [target]` | Report what is deployed: plan, generation, header contract, claim state.                 |
 | `doctor`          | Check the toolchain, the credentials and the config. `--source` and `--site` add checks. |
@@ -59,7 +59,7 @@ on stdout.
 | `modify status`          | Show what is live on the site, against this disk.                                    |
 | `modify diff`            | Show which files differ, file by file. `--against <rev>` compares a stored revision. |
 | `modify check`           | Run every check that works before bytes leave the machine.                           |
-| `modify upload`          | Send what the site is missing and make the result live.                              |
+| `modify upload`          | The same as `push`, for one module project.                                          |
 | `modify revisions`       | List the stored revisions of a package, newest first.                                |
 | `modify activate <rev>`  | Make a stored revision live.                                                         |
 | `modify rollback`        | Activate the revision before the live one.                                           |
@@ -79,7 +79,7 @@ These commands use a dashboard API key. They need no owner token. Run `drangler 
 | `sites list`, `info`, `create`, `upgrade`                                 | List, read, create and upgrade sites.                                   |
 | `sites rollback`, `health`                                                | Roll back to an earlier release. Read a site's health tree.             |
 | `sites link`, `unlink`                                                    | Write or remove the dashboard site in `drangler.json`.                  |
-| `sites push [path]`                                                       | Push a worker build or Drupal custom code to the site.                  |
+| `push [path]`, `sites push`                                               | Make a site's Drupal custom code match a folder.                        |
 | `sites revisions`, `revert`                                               | List the code history, or put an earlier revision back.                 |
 | `sites rename`, `cleanup`                                                 | Rename a site found on a box, or clean up after a failed create.        |
 | `ops list`, `watch`, `retry`                                              | List, follow and retry dashboard operations.                            |
@@ -141,8 +141,8 @@ Most commands only read. These write:
   `sweep --run` write to the site.
 - **Your own server.** `bastion deploy` runs `bastion` on it over SSH.
 - **A dashboard site, with an API key.** `sites create`, `sites upgrade`, `sites rollback`,
-  `sites push`, `sites revert`, `ops retry` and the owner commands. `sites link` and `sites unlink`
-  write the project's `drangler.json`.
+  `push`, `deploy --to`, `sites revert`, `ops retry` and the owner commands. `sites link` and
+  `sites unlink` write the project's `drangler.json`.
 
 Nothing in drangler deletes a file or a directory on your machine.
 
@@ -161,8 +161,9 @@ These commands ask:
 - **Deploys:** `deploy`, `update <worker>`, `site upgrade`, `cf deploy`, `cf assets`, `cf fork`,
   `cf rollback`
 - **A live site:** `site claim`, `site updb --step` and `--steps`, `site invalidate`,
-  `reconcile --run` and `--all`, `sweep --run`, `modify upload`, `release`, `require` and `enable`,
+  `reconcile --run` and `--all`, `sweep --run`, `modify release`, `require` and `enable`,
   `build --project`
+- **A site's code:** `push`, and its aliases `sites push` and `modify upload`
 - **Accounts and access:** `recover-token`, `setup cloudflare --disconnect`, `setup mail --apply`,
   `setup identity --issuer` and `--clear`, `domain add`, `domain remove`
 - **Removals and secrets:** `cf delete`, `cf secret put` and `delete`
@@ -173,4 +174,4 @@ A `wrangler dev` site on your own machine is not live, so the site commands don'
 
 These commands need `--yes` even in a terminal: `recover --bookmark`, `heal` repairs,
 `bastion deploy`, `modify activate`, `rollback` and `drop`, and the dashboard commands that change a
-site, such as `sites upgrade`, `sites push`, `config set` and `backups restore`.
+site, such as `sites upgrade`, `config set` and `backups restore`.

@@ -72,10 +72,12 @@ already hold.
    paths       no collision inside this project
    ```
 
-3. Upload. Give the revision a label with `--message`. The label defaults to the git subject line.
+3. Push. Give the revision a label with `--message`. The label defaults to the git subject line.
+   `modify upload` is the same command. A project linked to a dashboard site pushes through the
+   dashboard instead; see [Dashboard](dashboard.md#push-code).
 
    ```console
-   $ drangler modify upload --message "add the streak service"
+   $ drangler push --message "add the streak service"
    package     mantle2
    plan        412 files, 6 not on the site, 406 already there
    rows        6
@@ -85,13 +87,16 @@ already hold.
    ```
 
    The site boots its Drupal kernel to check each commit. If the boot fails, the site restores the
-   previous file set and the upload exits `1`. A syntax check cannot catch that, because a missing
+   previous file set and the push exits `1`. A syntax check cannot catch that, because a missing
    service fails when the container is built, not when the file is written.
 
-   `upload` makes the new revision live, so drangler asks you to confirm first. In a script, add
-   `--yes`. Add `--dry-run` to see what would be sent.
+   `push` makes the new revision live, so drangler asks you to confirm first. In a script, add
+   `--yes`. Add `--dry-run` to see which files would change.
 
-4. Compare before you upload. `modify status` shows what is live. `modify diff` lists the files
+   A site with a connected git repository takes its code only from that repository. `push` and
+   `modify release` refuse it with exit `3`; commit there instead.
+
+4. Compare before you push. `modify status` shows what is live. `modify diff` lists the files
    that differ, and `--name-only` prints paths only.
 
 5. Go back if a revision is wrong. `modify rollback` activates the revision before the live one.

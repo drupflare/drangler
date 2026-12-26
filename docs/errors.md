@@ -81,6 +81,7 @@ every subprocess and request on stderr, so it also shows where the failure came 
 | `rig-unavailable`        | 1    | yes       |                                               |
 | `export-stalled`         | 3    | no        | `drangler migrate export --resume`            |
 | `source-broken`          | 3    | no        |                                               |
+| `push-refused`           | 3    | no        |                                               |
 | `site-quarantined`       | 3    | no        |                                               |
 | `site-degraded`          | 3    | yes       |                                               |
 | `updb-halted`            | 3    | no        |                                               |

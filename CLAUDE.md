@@ -39,6 +39,23 @@ flag, then `DRANGLER_WORKSPACE`, then the working directory when it IS a `@drupf
 checkout, then `.drupflare/worker` under the working directory. The environment sits above the
 working directory on purpose -- an explicit setting outranks an inference from where the shell is.
 
+## Anything the dashboard would need lives in `@drupflare/buildsmith`, not here
+
+The hosted dashboard runs the same operations this CLI does, so there is one implementation and it
+is in `../buildsmith`: the dump converter (`@drupflare/buildsmith/db`, which re-exports
+`@drupflare/anachron/db`) and the migration pieces
+(`@drupflare/buildsmith/migrate`, from its `src/migrate/`): survey, discovery, copy planning, rules
+and plan, delta, credentials, mail, Redis, source identity, secret scan, file recovery and the
+module mount filter. Change them there, with their specs there.
+
+What stays here is what needs a machine or a terminal: `src/migrate/transport.ts` (the real `ssh`),
+`src/host/site-db.ts` (temp files around `node:sqlite`), `src/migrate/commands.ts` (which drangler
+command does each step) and `fromBuildsmith()` in `src/errors.ts` (buildsmith's refusals back to
+this CLI's exit codes). Messages in buildsmith name no drangler command; add it on this side.
+
+The dependency is the published `@drupflare/buildsmith`, so a change made in `../buildsmith` reaches
+this CLI only after a release there and a version bump here.
+
 ## Never COPY code out of `../worker`; MOVE it or invoke it
 
 `drupflare/worker` is the deployable product and this CLI reads its behaviour, never its source.
@@ -89,8 +106,8 @@ implied:
 
 Two specifics, both still settled:
 
-- **`src/secrets/patterns.ts` stays drangler's own list.** It is a superset: it scans VPS
-  filesystems and config, which the worker never does. Three entries overlap
+- **buildsmith's `src/migrate/secret-patterns.ts` stays its own list.** It is a superset: it scans
+  VPS filesystems and config, which the worker never does. Three entries overlap
   `worker/scripts/release-payload.ts`'s `CREDENTIAL_PATTERNS` and are duplicated **on purpose** --
   see the docblock there for what drift would cost. Not a TODO, and not a package.
 - **The per-file pack format** (`{p, o, c, l, m, s}` into one blob) is NOT reimplemented here and
@@ -108,8 +125,9 @@ Five, all on `Context` in `src/context.ts`: `io`, `files`, `runner`, `fetch`, `e
 Commands take a context and nothing else.
 
 - **No test contacts a network, a VPS or Cloudflare.** `tests/helpers.ts` substitutes all five.
-- SSH is `Transport` in `src/migrate/transport.ts`, with three implementations: real `ssh` through
-  the runner, a recorded transcript, and one that refuses everything for `--dry-run`.
+- SSH is buildsmith's `Transport`, with three implementations: real `ssh` through the runner
+  (`src/migrate/transport.ts`), a recorded transcript, and one that refuses everything for
+  `--dry-run`.
 - Subprocesses are `CommandRunner` in `src/host/exec.ts`. `git`, `ssh`, `bun` and `wrangler` all use
   it.
 - `execFile`, never a shell, so no argument is word-split. `parseTarget()` and `normaliseRoot()`
@@ -145,7 +163,8 @@ readable `drupflare/worker`, everything else needs Docker. They are separate CI 
   narrowing to 32-bit MySQL `INT`, `NUMERIC` losing its scale, TEXT/BLOB keys without a prefix
   length, a two-word type regex eating `PRIMARY`, `CAST(x'..' AS TEXT)` having no MySQL equivalent,
   a missing `SET NAMES utf8mb4`, and `0x` as an empty hex literal. A string assertion cannot catch
-  any of them. **If you change `src/migrate/convert.ts`, run the e2e lane.**
+  any of them. **If you change the converter in anachron or take a new version of it,
+  run this e2e lane.**
 
 ## A version is a value with a provenance, never a constant
 
@@ -159,7 +178,7 @@ Two things made it worse than a stale string, and both are the lesson:
   independently hardcoded `minor >= 3`. The comparison is what decided the verdict, so a source on
   8.4 was passed silently. **If a fact appears in a message and in a condition, they must read the
   same value.**
-- **It was presented as measured.** `src/migrate/target-runtime.ts` now carries a `TargetRuntime`
+- **It was presented as measured.** buildsmith's `src/migrate/target-runtime.ts` now carries a `TargetRuntime`
   with `source: 'probed' | 'stated' | 'assumed'`, and every message says which. `assumed` is the
   NORMAL case: only `/php` reports the interpreter version and it is diagnostic-gated, so a correctly
   configured site cannot be read. `x-cfw-v` does not help -- that is the header CONTRACT version.
@@ -209,9 +228,9 @@ Four things the routes decide that drangler must not re-derive:
   manifest names.
 
 **THE MOUNT FILTER IS COPIED AND THAT IS DELIBERATE.** `KEEP`, `DROP` and `RECORD_CAP` in
-`src/modify/detect.ts` are the worker's, from `src/ops/package-install.ts`. The selection happens on
+buildsmith's `src/migrate/mount.ts` are the worker's, from `src/ops/package-install.ts`. The selection happens on
 a local disk the site cannot see and `/modify` takes MOUNTED paths, so there is nothing to invoke;
-`tests/modify-detect.spec.ts` reads the sibling's source and fails when the two disagree, which is
+buildsmith's `tests/migrate/mount.spec.ts` reads the worker's source and fails on a difference, which is
 the `REQUIRE_SIBLINGS` shape `tests/workspace-artifacts.spec.ts` already uses. `QUARANTINE_STRIKES`
 and `RUNGS` in `src/health/repair.ts` carry the same guard in `tests/heal.spec.ts`.
 
@@ -424,18 +443,18 @@ on-and-inert rather than on.
 
 ## What the CLI copies from the worker, and what checks each copy
 
-Four constants, one classification and one formula are repeated here because the work happens on a
-local disk the site cannot see. Each one has a spec that reads the sibling's source and fails when
-the two disagree, skipping without the sibling and failing under `REQUIRE_SIBLINGS=1`:
+Four constants, one classification and one formula are repeated outside the worker because the work
+happens on a local disk the site cannot see. Each one has a spec that reads the sibling's source and
+fails when the two disagree, skipping without the sibling and failing under `REQUIRE_SIBLINGS=1`:
 
-| copied here                            | from                          | checked by                    |
-| -------------------------------------- | ----------------------------- | ----------------------------- |
-| `KEEP` / `DROP` / `RECORD_CAP`         | `ops/package-install.ts`      | `tests/modify-detect.spec.ts` |
-| `RUNGS` / `QUARANTINE_STRIKES`         | `ops/repair.ts`               | `tests/heal.spec.ts`          |
-| the three repair class words           | `docs/configuration/index.md` | `tests/heal.spec.ts`          |
-| `AUTHORITATIVE_TABLES`                 | `ops/state-inventory.ts`      | `tests/delta.spec.ts`         |
-| the service classes in `SUBSTITUTIONS` | `drupflare/drupflare`'s src   | `tests/eligibility.spec.ts`   |
-| the revision id formula                | `ops/module-rev.ts`           | `tests/modify-rev.spec.ts`    |
+| copied                                 | from                          | checked by                                       |
+| -------------------------------------- | ----------------------------- | ------------------------------------------------ |
+| `KEEP` / `DROP` / `RECORD_CAP`         | `ops/package-install.ts`      | buildsmith `tests/migrate/mount.spec.ts`         |
+| `RUNGS` / `QUARANTINE_STRIKES`         | `ops/repair.ts`               | `tests/heal.spec.ts`                             |
+| the three repair class words           | `docs/configuration/index.md` | `tests/heal.spec.ts`                             |
+| `AUTHORITATIVE_TABLES`                 | `ops/state-inventory.ts`      | buildsmith `tests/migrate/delta.spec.ts`         |
+| the service classes in `SUBSTITUTIONS` | `drupflare/drupflare`'s src   | buildsmith `tests/migrate/substitutions.spec.ts` |
+| the revision id formula                | `ops/module-rev.ts`           | buildsmith `tests/migrate/manifest-rev.spec.ts`  |
 
 **A `to-vps` rule that ignores its envelope is scoring a paragraph rather than a site.** All five of
 them used to declare `evaluate()` with no parameters and return a constant, so the whole off-boarding
@@ -510,7 +529,7 @@ Measured 2026-10-16 on the earth-app copy: the administration theme's CSS aggreg
 and the script aggregates 73 and 71, so every admin page rendered unstyled. The source's `$config`
 set `system.performance` `css.preprocess` and `js.preprocess` true, and `$config` outranks the
 `config.factory.override` the drupflare module registers. `forceAggregationOff()` in
-`src/migrate/platform.ts` writes both false into `DRUPAL_CONFIG` unconditionally. After a secret
+buildsmith's `src/migrate/platform.ts` writes both false into `DRUPAL_CONFIG` unconditionally. After a secret
 change the live site kept serving aggregates until its object restarted, so a verdict needs a fresh
 incarnation (`coldEncounters.incarnation` in `/serve-stats` drops when it has).
 
@@ -584,7 +603,12 @@ changes what visitors get needs `--yes` as well. The third group is the dashboar
 `sites`, `ops`, `backups`, `modules`, `config`, `environments`, `remotes`, `budget`, `keys`, `rename`,
 `cleanup`): they write to a site the dashboard manages, with a dashboard key or the key a browser
 login minted, and the dashboard decides what that key may do. They hold no owner token. A write needs
-`--yes`, and `sites push` also prints its route first. Everything else is unchanged:
+`--yes`, and `push` also prints its route first. Everything else is unchanged:
+
+- **`drangler push` is the one way a folder becomes a site's code**; `modify upload` and `sites push`
+  are aliases, and a Worker project goes through `deploy`. A site with any git remote refuses it
+  (`push-refused`), because a site has one source of code. Trees are compared by buildsmith's
+  `compareTrees`, the planner the dashboard uses; do not write a second comparison here.
 
 - **`bastion deploy` writes to the user's own server over ssh**, only through bastion's own CLI. It
   needs `--yes`, sends each step once (no retry: a `site add` that ran must not run twice) and
@@ -604,8 +628,8 @@ login minted, and the dashboard decides what that key may do. They hold no owner
   would hide an enable failure behind an upload success.
 - `cf workers` lists and compares; it does not create or delete.
 - `migrate export` reads `/export`; there is no `migrate import` writing to `/restore`.
-- The survey command plan in `src/migrate/survey.ts` is read-only by construction, and
-  `tests/migrate-survey.spec.ts` asserts that no step matches a mutating verb.
+- The survey command plan in buildsmith's `src/migrate/survey.ts` is read-only by construction, and
+  its `tests/migrate/survey.spec.ts` asserts that no step matches a mutating verb.
 - Any future teardown must refuse without `--yes` and must verify the worker list returns to its
   prior baseline -- which is what `cf workers --save` / `--compare` exists for.
 
@@ -639,7 +663,7 @@ has been measured **silently omitting every `durableObject` event**. Two consequ
 - `cf cpu` refuses a tail capture that holds stateless events and no durableObject event, and says
   to use the Workers Observability API instead. **That guard is the feature**; the arithmetic is not.
 
-Platform figures the migration rules score against live in one table, `LIMITS` in
+Platform figures the migration rules score against live in one table, `LIMITS` in buildsmith's
 `src/migrate/rules.ts`. A rule never states a ceiling of its own.
 
 ## Exit codes are a closed set
