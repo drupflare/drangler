@@ -171,6 +171,20 @@ async function buildBundle(
 		shipped['assets'] = { ...assets, directory: basename(from) };
 		tail.push('-C', dirname(from), basename(from));
 	}
+	// bastion applies each database's migrations before the site starts
+	const databases = config['d1_databases'] as { migrations_dir?: string }[] | undefined;
+	if (databases !== undefined) {
+		shipped['d1_databases'] = databases.map((database, index) => {
+			const from = resolve(dirname(configPath), database.migrations_dir ?? 'migrations');
+			if (!ctx.files.exists(from)) return database;
+			const dir = `migrations-${index}`;
+			for (const { name } of ctx.files.readDir(from)) {
+				if (!name.endsWith('.sql')) continue;
+				ctx.files.writeBytes(join(out, dir, name), ctx.files.readBytes(join(from, name)));
+			}
+			return { ...database, migrations_dir: dir };
+		});
+	}
 	ctx.files.writeText(join(out, 'wrangler.jsonc'), JSON.stringify(shipped, null, '\t'));
 
 	const archive = join(work, 'bundle.tar.gz');
@@ -270,7 +284,7 @@ export async function runBastionDeploy(
 
 	await requireBastion(ctx, target);
 	const listed = JSON.parse(await remote(ctx, target, `${bastion} site list`)) as {
-		sites?: { host?: string; tenant?: string }[];
+		sites?: { host?: string }[];
 	};
 	const exists = (listed.sites ?? []).some((s) => s.host === site);
 	if (!exists && opts.tenant === undefined) {
@@ -278,14 +292,6 @@ export async function runBastionDeploy(
 			`${site} is not on that server yet, so --tenant <name> says whose it is`
 		);
 	}
-	const taken = exists ? undefined : listed.sites?.find((s) => s.tenant === opts.tenant);
-	if (taken !== undefined) {
-		throw new UsageError(
-			`tenant ${opts.tenant} already has ${taken.host}, and bastion serves only a tenant's ` +
-				'first site; add another tenant on the server and pass it as --tenant'
-		);
-	}
-
 	const checksum = opts.checksum === undefined ? '' : ` --checksum '${opts.checksum}'`;
 	const ship = (bundle: string) =>
 		remote(

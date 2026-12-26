@@ -30,8 +30,6 @@ const PROJECT = {
 
 interface Server {
 	hosts?: string[];
-	/** the tenant those hosts belong to */
-	owner?: string;
 	version?: string;
 	failing?: string;
 	stopped?: boolean;
@@ -73,10 +71,7 @@ function machines(
 			if (command.endsWith('site list')) {
 				return ok(
 					JSON.stringify({
-						sites: (options.hosts ?? []).map((host) => ({
-							host,
-							tenant: options.owner
-						}))
+						sites: (options.hosts ?? []).map((host) => ({ host }))
 					})
 				);
 			}
@@ -96,8 +91,7 @@ const deploy = (...args: string[]) => ['bastion', 'deploy', HOST, ...args];
 
 const NEW = ['--on', 'box.example.com', '--tenant', 'acme', '--project', '/ws/app', '--yes'];
 
-const go = async (argv: string[], options: Server = {}) => {
-	const runner = machines(options);
+const go = async (argv: string[], options: Server = {}, runner = machines(options)) => {
 	const ctx = testContext({ runner, files: runner.files });
 	const code = await run(ctx, argv);
 	return { runner, ctx, code };
@@ -142,6 +136,29 @@ describe('bastion deploy', () => {
 			'-C',
 			'/ws/app/.output',
 			'public'
+		]);
+	});
+
+	it('copies each database migration folder into the archive and names it', async () => {
+		const runner = machines();
+		runner.files.writeText(
+			'/ws/app/.output/server/wrangler.json',
+			JSON.stringify({
+				main: 'index.mjs',
+				d1_databases: [{ binding: 'DB', migrations_dir: 'sql' }, { binding: 'EMPTY' }]
+			})
+		);
+		runner.files.writeText('/ws/app/.output/server/sql/0001_first.sql', 'CREATE TABLE a (id);');
+		runner.files.writeText('/ws/app/.output/server/sql/README.md', 'no');
+		const { code } = await go(deploy(...NEW), {}, runner);
+
+		expect(code).toBe(0);
+		const out = `${WORK}/out`;
+		expect(runner.files.readText(`${out}/migrations-0/0001_first.sql`)).toContain('CREATE');
+		expect(runner.files.exists(`${out}/migrations-0/README.md`)).toBe(false);
+		expect(JSON.parse(runner.files.readText(`${out}/wrangler.jsonc`)).d1_databases).toEqual([
+			{ binding: 'DB', migrations_dir: 'migrations-0' },
+			{ binding: 'EMPTY' }
 		]);
 	});
 
@@ -206,16 +223,6 @@ describe('bastion deploy', () => {
 		expect(code).toBe(0);
 		expect(runner.calls).toEqual([]);
 		expect(ctx.io.stdout.join('\n')).toContain('reload --if-running');
-	});
-
-	it('refuses a second site on a tenant, which bastion would record and never serve', async () => {
-		const { runner, ctx, code } = await go(deploy(...NEW), {
-			hosts: ['other.example.com'],
-			owner: 'acme'
-		});
-		expect(code).toBe(2);
-		expect(ctx.io.stderr.join('\n')).toContain('already has other.example.com');
-		expect(ssh(runner)).toEqual(['bastion --version', 'bastion --json site list']);
 	});
 
 	it('needs a tenant for a site the server does not have', async () => {
