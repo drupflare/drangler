@@ -1,11 +1,10 @@
+import { destination, parseTarget, sshArgs, type SshTarget } from '@drupflare/buildsmith/migrate';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseWranglerConfig } from '../cloudflare/config';
 import type { GlobalOptions } from '../config/globals';
 import type { Context } from '../context';
 import { DranglerError, UsageError } from '../errors';
 import { emit, kv } from '../format';
-import { destination, parseTarget, type SshTarget } from '../migrate/target';
-import { sshArgs } from '../migrate/transport';
 import { resolveWorkspace } from '../workspace/layout';
 import { runDeployCommand } from './workspace';
 

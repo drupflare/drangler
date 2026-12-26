@@ -1,3 +1,6 @@
+import { BuildsmithError } from '@drupflare/buildsmith/core';
+import { ConvertError as DumpRefusal } from '@drupflare/buildsmith/db';
+
 /**
  * Exit codes drangler uses, as a closed set.
  *
@@ -128,6 +131,8 @@ export const CODES: Record<string, { exit: number; retryable: boolean; next: str
 		next: 'drangler migrate eligibility --assume-worst'
 	},
 	'repair-refused': { exit: EXIT.USAGE, retryable: false, next: null },
+	// the check ran: the site takes its code from somewhere else
+	'push-refused': { exit: EXIT.FINDING, retryable: false, next: null },
 	'rig-unavailable': { exit: EXIT.FAILED, retryable: true, next: null }
 };
 
@@ -167,6 +172,33 @@ export class ConvertError extends DranglerError {
 		super('convert', message);
 		this.statement = statement;
 	}
+}
+
+/**
+ * A refusal from buildsmith as the error this CLI raises, so its exit code and next step survive.
+ * Anything else comes back unchanged.
+ */
+export function fromBuildsmith(error: unknown): unknown {
+	// a refusal that names no statement is about what was asked for
+	if (error instanceof DumpRefusal) {
+		const statement = error.detail?.statement;
+		return statement === undefined
+			? new UsageError(error.message)
+			: new ConvertError(error.message, String(statement));
+	}
+	if (!(error instanceof BuildsmithError)) return error;
+	const { kind, reason, host } = error.detail ?? {};
+	const next =
+		reason === 'docroot-unknown'
+			? `drangler preview --host ${String(host)} --root /path/to/docroot`
+			: reason === 'site-ambiguous'
+				? `drangler preview --host ${String(host)} --site <hostname>`
+				: (error.remedy ?? null);
+	if (kind === 'usage') return new UsageError(error.message, next);
+	if (kind === 'finding') return new FindingError(String(reason), error.message, next);
+	if (kind === 'transport') return new TransportError(error.message);
+	if (kind === 'settings') return new DranglerError('settings', error.message);
+	return error;
 }
 
 /** The local workspace is not laid out the way `status` needs. */

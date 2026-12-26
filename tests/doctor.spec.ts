@@ -1,3 +1,4 @@
+import { surveyPlan } from '@drupflare/buildsmith/migrate';
 import { describe, expect, it } from 'vitest';
 import { runDoctor } from '../src/commands/doctor';
 import { resolveConfig } from '../src/config/file';
@@ -6,7 +7,6 @@ import type { FetchLike } from '../src/health/probe';
 import { scriptedRunner, type CommandResult } from '../src/host/exec';
 import { memoryFiles } from '../src/host/files';
 import { memoryKeychain } from '../src/host/keychain';
-import { surveyPlan } from '../src/migrate/survey';
 import { run } from '../src/run';
 import { fail, ok, testContext, type TestContext } from './helpers';
 
@@ -53,7 +53,7 @@ function ssh(over: Record<string, CommandResult> = {}): Record<string, CommandRe
 		'image-styles': ok('COUNT(*)\n6')
 	};
 	const script: Record<string, CommandResult> = { ...TOOLS };
-	const prefix = 'ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new';
+	const prefix = 'ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new --';
 	for (const [id, result] of Object.entries({ ...healthy, ...over })) {
 		script[`${prefix} ${HOST} ${step(id)}`] = result;
 	}

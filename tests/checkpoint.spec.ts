@@ -1,3 +1,4 @@
+import { emptySurvey, type SiteSurvey } from '@drupflare/buildsmith/migrate';
 import { describe, expect, it } from 'vitest';
 import { UsageError } from '../src/errors';
 import { memoryFiles } from '../src/host/files';
@@ -11,7 +12,6 @@ import {
 	surveyFingerprint,
 	writeCheckpoint
 } from '../src/migrate/checkpoint';
-import { emptySurvey, type SiteSurvey } from '../src/migrate/survey';
 
 const PATH = '/work/.drangler/migration.json';
 

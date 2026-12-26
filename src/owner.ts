@@ -154,12 +154,12 @@ export function replyError(reply: OwnerReply, fallback: string): string {
 /**
  * Waits without a sixth seam on `Context`.
  *
- * Every polling command takes an `--interval`, and a spec passes 0 so the loop runs at the speed of
- * the microtask queue rather than holding a suite open for real seconds.
+ * Every polling command takes an `--interval`, and a spec passes 0 so the loop does not hold a suite
+ * open for real seconds. 0 still yields a turn: a loop that never does starves the timers and child
+ * processes it is waiting on.
  */
 export async function pause(ms: number): Promise<void> {
-	if (ms <= 0) return;
-	await new Promise((resolve) => setTimeout(resolve, ms));
+	await new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
 }
 
 /** the deps every owner-driven command needs, so a spec passes a context and nothing else */

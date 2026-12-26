@@ -2,7 +2,7 @@ import { CommanderError } from 'commander';
 import { orientation } from './commands/init';
 import { resolveConfig } from './config/file';
 import type { Context } from './context';
-import { DranglerError, EXIT } from './errors';
+import { DranglerError, EXIT, fromBuildsmith } from './errors';
 import { buildProgram } from './program';
 
 /** whether this invocation asked for one JSON object, read before anything can throw */
@@ -41,7 +41,8 @@ export async function run(ctx: Context, argv: readonly string[]): Promise<number
 		}
 		await buildProgram(ctx).parseAsync([...argv], { from: 'user' });
 		return EXIT.OK;
-	} catch (e) {
+	} catch (thrown) {
+		const e = fromBuildsmith(thrown);
 		if (e instanceof CommanderError) {
 			// `--help` and `--version` unwind through the same path as a parse failure
 			return e.code === 'commander.helpDisplayed' || e.code === 'commander.version'

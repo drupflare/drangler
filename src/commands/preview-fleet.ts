@@ -1,23 +1,15 @@
+import {
+	parseTarget,
+	planSites,
+	type PlannedSite,
+	type SitePlan,
+	type SourceLayout
+} from '@drupflare/buildsmith/migrate';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import type { Context } from '../context';
-import { DranglerError, FindingError, UsageError } from '../errors';
+import { DranglerError, FindingError, fromBuildsmith, UsageError } from '../errors';
 import { emit, table } from '../format';
-import {
-	discoverLayout,
-	discoverSites,
-	type SiteGroup,
-	type SourceLayout
-} from '../migrate/discover';
-import { readOnlyTransport, settingsCommands } from '../migrate/preview';
-import { readSourceIdentity } from '../migrate/read-identity';
-import {
-	assertUniqueDestinations,
-	destinationKey,
-	workerName,
-	type DestinationKey
-} from '../migrate/source-identity';
-import { parseTarget } from '../migrate/target';
 import { sshTransport } from '../migrate/transport';
 import { isWorkerCheckout } from '../workspace/layout';
 import { interaction, previewEnv, runPreviewCommand, type PreviewOptions } from './preview';
@@ -26,24 +18,8 @@ import { DEV_PORT, runBuildCommand } from './workspace';
 
 export type ActionState = 'pending' | 'running' | 'unknown' | 'failed' | 'done';
 
-export interface FleetSite {
-	siteDir: string;
-	host: string | null;
-	aliases: string[];
-	/** the short id a single-site run of this site names its folder with */
-	id: string;
-	uuid: string;
-	/** the full source digest, which the duplicate's receipt must carry */
-	digest: string;
-	worker: string;
-}
-
-export interface FleetPlan {
-	version: 1;
-	host: string;
-	docroot: string;
-	sites: FleetSite[];
-}
+export type FleetSite = PlannedSite;
+export type FleetPlan = SitePlan;
 
 export interface FleetAction {
 	state: ActionState;
@@ -75,77 +51,27 @@ export function planDigest(plan: FleetPlan): string {
 /** the action's name: the worker label, which is unique per source site */
 export const actionKey = (site: FleetSite): string => site.worker;
 
-/**
- * Reads what a fleet is on the host: the docroot, every site under it, and each site's identity.
- *
- * A host name that sites.php maps to a site already in the list is an alias of it, so two names for
- * one site make one action. Two sites that resolve to one destination are refused.
- */
+/** the sites on the host, each with the name its local duplicate takes */
 export async function planFleet(
 	ctx: Context,
 	opts: PreviewOptions
 ): Promise<{ plan: FleetPlan; layouts: Map<string, SourceLayout> }> {
 	const target = parseTarget(opts.host, opts.root ?? '/', opts.identity);
-	const transport = readOnlyTransport(opts.transport ?? sshTransport(ctx.runner, target));
-	const base = await discoverLayout(transport, { root: opts.root, host: opts.host });
-	const groups: SiteGroup[] = await discoverSites(transport, base.docroot);
-	if (groups.length === 0) {
-		throw new FindingError(
-			'no-sites',
-			`${base.docroot} on ${opts.host} holds no site with a readable settings.php`
-		);
-	}
-	const sites: FleetSite[] = [];
-	const layouts = new Map<string, SourceLayout>();
-	const keys: DestinationKey[] = [];
-	for (const group of groups) {
-		// the same discovery a single-site run does, so both name the site by the same uri
-		const layout = await discoverLayout(
-			transport,
-			group.host === null
-				? { root: base.docroot, host: opts.host }
-				: { root: opts.root, host: opts.host, site: group.host }
-		);
-		const settings = (await transport.exec(settingsCommands(base.docroot, group.siteDir)[0]!))
-			.stdout;
-		const identity = await readSourceIdentity(transport, {
+	try {
+		return await planSites(opts.transport ?? sshTransport(ctx.runner, target), {
 			host: opts.host,
-			docroot: layout.docroot,
-			siteDir: group.siteDir,
-			uri: layout.uri,
-			driver: null,
-			drush: drushPrefixOf(layout),
-			settings,
-			aliases: group.aliases
+			root: opts.root,
+			destination: {
+				organisation: 'local',
+				plane: 'preview',
+				account: 'local',
+				environment: 'preview',
+				label: 'drupflare-preview'
+			}
 		});
-		const key = destinationKey({
-			organisation: 'local',
-			plane: 'preview',
-			account: 'local',
-			source: identity.id,
-			environment: 'preview'
-		});
-		keys.push(key);
-		const site: FleetSite = {
-			siteDir: group.siteDir,
-			host: group.host,
-			aliases: group.aliases,
-			id: layout.id,
-			uuid: identity.input.siteUuid,
-			digest: identity.digest,
-			worker: workerName('drupflare-preview', key)
-		};
-		sites.push(site);
-		layouts.set(actionKey(site), layout);
+	} catch (e) {
+		throw fromBuildsmith(e);
 	}
-	assertUniqueDestinations(keys);
-	return { plan: { version: 1, host: opts.host, docroot: base.docroot, sites }, layouts };
-}
-
-function drushPrefixOf(layout: SourceLayout): string {
-	return layout.drush === null
-		? `cd ${layout.docroot} && drush`
-		: `${layout.drush.user === null ? '' : `runuser -u ${layout.drush.user} -- `}${layout.drush.bin} --root=${layout.docroot}${layout.uri === null ? '' : ` --uri=${layout.uri}`}`;
 }
 
 export function readFleet(ctx: Context, base: string): FleetState | null {

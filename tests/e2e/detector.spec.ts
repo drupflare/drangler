@@ -1,5 +1,5 @@
+import { splitStatements } from '@drupflare/buildsmith/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { splitStatements } from '../../src/migrate/convert';
 import {
 	countEmittedRows,
 	describeDifferences,

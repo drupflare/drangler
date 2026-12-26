@@ -1,5 +1,5 @@
+import type { Severity } from '@drupflare/buildsmith/migrate';
 import { UsageError } from '../errors';
-import type { Severity } from '../migrate/rules';
 import type { WorkersPlan } from './api';
 
 export interface ConfigFinding {

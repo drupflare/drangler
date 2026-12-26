@@ -1,13 +1,19 @@
+import {
+	assumedTarget,
+	buildPlan,
+	REQUIRED_FIELDS,
+	statedTarget,
+	SUBSTITUTIONS,
+	type ExportEnvelope,
+	type Finding,
+	type SiteSurvey
+} from '@drupflare/buildsmith/migrate';
 import type { GlobalOptions } from '../config/globals';
 import type { Context } from '../context';
 import { DranglerError, FindingError, UsageError } from '../errors';
 import { emit, kv, table } from '../format';
 import { normaliseTarget } from '../health/probe';
-import { buildPlan, REQUIRED_FIELDS } from '../migrate/plan';
-import type { ExportEnvelope, Finding } from '../migrate/rules';
-import { SUBSTITUTIONS } from '../migrate/substitutions';
-import type { SiteSurvey } from '../migrate/survey';
-import { assumedTarget, statedTarget } from '../migrate/target-runtime';
+import { planInCli } from '../migrate/commands';
 
 /**
  * Can this site move, in this direction, today.
@@ -66,11 +72,8 @@ export async function runEligibility(ctx: Context, opts: EligibilityOptions): Pr
 	const envelope = direction === 'to-vps' ? await readEnvelope(ctx, opts) : null;
 	const target = opts.targetPhp === undefined ? assumedTarget() : statedTarget(opts.targetPhp);
 
-	const plan = buildPlan(
-		survey,
-		direction === 'to-vps' ? 'to-vps' : 'to-worker',
-		target,
-		envelope
+	const plan = planInCli(
+		buildPlan(survey, direction === 'to-vps' ? 'to-vps' : 'to-worker', target, envelope)
 	);
 	const criteria: Criterion[] = plan.findings.map((f: Finding) => ({
 		id: f.id,

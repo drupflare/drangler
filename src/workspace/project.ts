@@ -1,5 +1,3 @@
-import { UsageError } from '../errors';
-import type { FileHost } from '../host/files';
 import {
 	DROP,
 	KEEP,
@@ -12,7 +10,9 @@ import {
 	type DetectedPackage,
 	type PackageFile,
 	type PackageSelection
-} from '../modify/detect';
+} from '@drupflare/buildsmith/migrate';
+import { UsageError } from '../errors';
+import type { FileHost } from '../host/files';
 import type { AutoloadDeclaration } from '../modify/upload';
 
 /**

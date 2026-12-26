@@ -1,3 +1,10 @@
+import {
+	parseTarget,
+	runSurvey,
+	sourceFindings,
+	type SiteSurvey,
+	type SourceFinding
+} from '@drupflare/buildsmith/migrate';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
@@ -10,10 +17,7 @@ import { emit, kv, table } from '../format';
 import { normaliseTarget, probeClaim, probeSite } from '../health/probe';
 import { summariseHealth } from '../health/repair';
 import { siteReport, type SiteInputs, type SiteReport } from '../health/site';
-import { sourceFindings, type SourceFinding } from '../health/source';
 import type { CommandRunner } from '../host/exec';
-import { runSurvey, type SiteSurvey } from '../migrate/survey';
-import { parseTarget } from '../migrate/target';
 import { sshTransport } from '../migrate/transport';
 import { ownerCall, type OwnerTarget } from '../owner';
 

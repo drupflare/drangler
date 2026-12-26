@@ -1,3 +1,4 @@
+import { splitStatements } from '@drupflare/buildsmith/db';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -5,7 +6,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runConvertCommand, runExportCommand } from '../../src/commands/migrate';
 import { defaultContext } from '../../src/context';
 import { bufferIo } from '../../src/io';
-import { splitStatements } from '../../src/migrate/convert';
 import {
 	describeDifferences,
 	diffBytes,

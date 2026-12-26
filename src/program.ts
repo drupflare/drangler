@@ -1,4 +1,5 @@
 import { Command, Option } from 'commander';
+import { join, resolve } from 'node:path';
 import { runAudit } from './commands/audit';
 import { runBastionDeploy } from './commands/bastion';
 import { runCpu, runWhoami, runWorkers } from './commands/cf';
@@ -50,10 +51,10 @@ import {
 } from './commands/dashboard-owner';
 import {
 	runSitesLink,
-	runSitesPush,
 	runSitesRevert,
 	runSitesRevisions,
-	runSitesUnlink
+	runSitesUnlink,
+	runWorkerDeploy
 } from './commands/dashboard-push';
 import {
 	runOpsList,
@@ -95,12 +96,12 @@ import {
 	runModifyRequire,
 	runModifyRevisions,
 	runModifyRollback,
-	runModifyStatus,
-	runModifyUpload
+	runModifyStatus
 } from './commands/modify';
 import { previewSite, runPreviewCommand } from './commands/preview';
 import { runFleetCommand } from './commands/preview-fleet';
 import { runProjectBuild } from './commands/project';
+import { dashboardBound, runPush, type PushOptions } from './commands/push';
 import { runReconcile } from './commands/reconcile';
 import { runRecover } from './commands/recover';
 import { runRecoverToken } from './commands/recover-token';
@@ -124,6 +125,7 @@ import type { DashboardFlags } from './dashboard/session';
 import { UsageError } from './errors';
 import { preloadKeychain } from './owner-token';
 import { VERSION } from './version';
+import { isWorkerCheckout } from './workspace/layout';
 import { edgeBranch } from './workspace/source';
 
 export { VERSION };
@@ -146,6 +148,31 @@ function withSource(command: Command): Command {
 const EDGE_HELP =
 	'build from a branch (master when bare) and take its rolling payload from the CDN ' +
 	'instead of a release; a prerelease build that can change on the next push';
+
+const dashboardUrlOption = [
+	'--dashboard-url <url>',
+	'the dashboard to talk to; also read from DRUPFLARE_DASHBOARD_URL (default https://app.drupflare.com)'
+] as const;
+
+/** the three flags every dashboard command shares; `--token` and `--account` are taken */
+const withDashboard = (command: Command): Command =>
+	command
+		.option(...dashboardUrlOption)
+		.option(
+			'--dashboard-key <key>',
+			'a dashboard API key; also read from DRUPFLARE_API_KEY, then the keychain'
+		)
+		.option(
+			'--org <id>',
+			'the organization to act on; a key made by `login` already knows its own'
+		);
+
+/** the polling flags of every command that starts an operation */
+const withWait = (command: Command): Command =>
+	command
+		.option('--wait', 'follow the operation until it ends')
+		.option('--wait-timeout <ms>', 'with --wait, how long to follow it (default: 600000)')
+		.option('--interval <ms>', 'with --wait, the first pause between reads (default: 2000)');
 
 /** `--edge`, or `DRANGLER_WORKER_EDGE`, as the resolved branch ready to spread into options */
 function edgeOf(flag: string | boolean | undefined, ctx: Context): { edge?: string } {
@@ -197,6 +224,25 @@ export function buildProgram(ctx: Context): Command {
 			writeOut: (str) => ctx.io.out(str.replace(/\n$/, '')),
 			writeErr: (str) => ctx.io.err(str.replace(/\n$/, ''))
 		});
+
+	/** `push` and its aliases: confirmed here, then sent */
+	const push = async (
+		bound: { ctx: Context; globals: GlobalOptions },
+		path: string | undefined,
+		opts: Omit<PushOptions, 'globals'> & { message?: string }
+	): Promise<void> => {
+		await confirmChange(
+			bound.ctx,
+			bound.globals,
+			'replace the code the site runs',
+			!dashboardBound(bound.globals, opts.to) && isLocalSite(bound.globals)
+		);
+		await runPush(bound.ctx, path, {
+			...opts,
+			note: opts.message ?? opts.note,
+			globals: bound.globals
+		});
+	};
 
 	/** resolves the inherited flags for one invocation and applies `--quiet` / `--verbose` */
 	const bind = (command: Command): { ctx: Context; globals: GlobalOptions } => {
@@ -465,9 +511,16 @@ export function buildProgram(ctx: Context): Command {
 			});
 		});
 
-	withSource(program.command('deploy'))
+	withWait(withDashboard(withSource(program.command('deploy'))))
 		.argument('[wrangler-args...]', 'passed through to wrangler, after a `--`')
-		.description('Build if needed, validate, then deploy to your own Cloudflare account')
+		.description(
+			'Deploy to your own Cloudflare account, or a Worker project to a dashboard site'
+		)
+		.option(
+			'--to <site>',
+			'send the Worker project here to this dashboard site, or the linked one, as a bundle'
+		)
+		.option('--project <dir>', 'the Worker project to send (default: the current directory)')
 		.option(
 			'--config <file>',
 			'the wrangler config to deploy, workspace-relative',
@@ -489,6 +542,24 @@ export function buildProgram(ctx: Context): Command {
 		.option('--skip-validate', 'deploy without the gate')
 		.action(async (extra: string[], opts, command) => {
 			const bound = bind(command);
+			const dir = resolve(bound.ctx.cwd, opts.project ?? '.');
+			// the drupflare worker checkout goes to your own account even from a linked folder
+			const project =
+				['wrangler.jsonc', 'wrangler.json'].some((name) =>
+					bound.ctx.files.exists(join(dir, name))
+				) && !isWorkerCheckout(bound.ctx.files, dir);
+			if (project && dashboardBound(bound.globals, opts.to)) {
+				await confirmChange(bound.ctx, bound.globals, 'replace the code the site runs');
+				await runWorkerDeploy(bound.ctx, dir, { ...opts, globals: bound.globals });
+				return;
+			}
+			if (opts.to !== undefined || opts.project !== undefined) {
+				throw new UsageError(
+					project
+						? 'name the dashboard site with --to, or link one with `drangler sites link`'
+						: `${dir} is not a Worker project with a wrangler.jsonc`
+				);
+			}
 			const what = 'deploy to your Cloudflare account';
 			if (!(await approveChange(bound.ctx, bound.globals, what))) return;
 			await runDeployCommand(bound.ctx, extra ?? [], {
@@ -1246,7 +1317,7 @@ export function buildProgram(ctx: Context): Command {
 		});
 
 	withProject(modify.command('upload'))
-		.description('Send what the site is missing and make the result live')
+		.description('The same as `drangler push`, for one module project')
 		.option('--message <text>', 'the revision label; defaults to the git subject')
 		.option('--php <path>', 'a local PHP binary, for `php -l`')
 		.option('--force', 'upload despite a check finding')
@@ -1264,14 +1335,7 @@ export function buildProgram(ctx: Context): Command {
 			].join('\n')
 		)
 		.action(async (opts, command) => {
-			const bound = bind(command);
-			await confirmChange(
-				bound.ctx,
-				bound.globals,
-				'change what the site serves',
-				isLocalSite(bound.globals)
-			);
-			await runModifyUpload(bound.ctx, { ...opts, globals: bound.globals });
+			await push(bind(command), undefined, opts);
 		});
 
 	withProject(modify.command('revisions'))
@@ -1424,34 +1488,6 @@ export function buildProgram(ctx: Context): Command {
 		});
 
 	// #region dashboard
-	const dashboardUrlOption = [
-		'--dashboard-url <url>',
-		'the dashboard to talk to; also read from DRUPFLARE_DASHBOARD_URL (default https://app.drupflare.com)'
-	] as const;
-
-	/** the three flags every dashboard command shares; `--token` and `--account` are taken */
-	const withDashboard = (command: Command): Command =>
-		command
-			.option(...dashboardUrlOption)
-			.option(
-				'--dashboard-key <key>',
-				'a dashboard API key; also read from DRUPFLARE_API_KEY, then the keychain'
-			)
-			.option(
-				'--org <id>',
-				'the organization to act on; a key made by `login` already knows its own'
-			);
-
-	/** the polling flags of every command that starts an operation */
-	const withWait = (command: Command): Command =>
-		command
-			.option('--wait', 'follow the operation until it ends')
-			.option('--wait-timeout <ms>', 'with --wait, how long to follow it (default: 600000)')
-			.option(
-				'--interval <ms>',
-				'with --wait, the first pause between reads (default: 2000)'
-			);
-
 	/** the command's options with the project link filled in under every explicit flag */
 	const linked = <T extends object>(
 		bound: { ctx: Context; globals: GlobalOptions },
@@ -1723,42 +1759,44 @@ export function buildProgram(ctx: Context): Command {
 			await runSitesUnlink(bound.ctx, { globals: bound.globals });
 		});
 
-	withWait(withDashboard(sites.command('push')))
-		.argument('[path]', 'the project folder (default: the current directory)')
-		.description('Push a local build or custom code to the linked site; needs --yes')
-		.option('--to <site>', 'push to this site instead of the linked one')
-		.addOption(
-			new Option('--kind <kind>', 'say what the project is when both fit').choices([
-				'worker',
-				'drupal'
-			])
-		)
-		.option('--note <text>', 'the note kept with a Drupal edit in the code history')
-		.option('--only <name...>', 'push only these modules, themes or profiles')
+	const pushOptions = (command: Command): Command =>
+		withWait(withDashboard(command))
+			.argument('[path]', 'a module, theme or Drupal folder (default: the current directory)')
+			.option('--to <site>', 'a dashboard site, instead of the linked one')
+			.option('--only <name...>', 'push only these modules, themes or profiles')
+			.option(
+				'--message <text>',
+				'the note kept with the change; defaults to the git subject'
+			)
+			.option('--note <text>', 'the same as --message')
+			.option('--php <path>', 'a local PHP binary, for `php -l` (owner token)')
+			.option('--deps', 'resolve declared dependencies first (owner token)')
+			.option('--force', 'send despite a check finding (owner token)')
+			.option('--defer-verify', 'skip the boot check on each commit (owner token)')
+			.action(async (path: string | undefined, opts, command) => {
+				await push(bind(command), path, opts);
+			});
+
+	pushOptions(program.command('push'))
+		.description("Make a site's code match this folder; needs --yes")
 		.addHelpText(
 			'after',
 			[
 				'',
-				'A worker project has a wrangler.jsonc whose main is a built JavaScript file. The built folder',
-				'and the assets folder go up as one .tar.gz (at most 16 MiB), then the site is updated to it.',
+				'A project linked to a dashboard site, or --to, goes through the dashboard. Anything else goes',
+				'to --site with its owner token. Each module, theme or profile is sent whole: a file of it',
+				'that your folder lacks is removed from the site, and one that is not in your folder is left',
+				'alone. A site that takes its code from git refuses a push; commit there instead.',
 				'',
-				'A Drupal project has modules/custom, themes/custom or profiles/custom. Each module, theme or',
-				'profile is one request and is sent whole: a file of it that your folder lacks is removed from',
-				'the site, and a module that is not in your folder is left alone. A module cannot be split, so',
-				'one that is over 500 files or 1 MiB of JSON is refused. Files must be UTF-8 text.',
-				'',
-				'--dry-run lists the files and requests and sends nothing.',
+				'A Worker project is not Drupal code; `drangler deploy --to <site>` sends it.',
 				'',
 				'Examples:',
-				'  drangler sites push --dry-run',
-				'  drangler sites push ./dist --yes --wait',
-				'  drangler sites push --only campus_news --note "Fix the footer" --yes'
+				'  drangler push --dry-run',
+				'  drangler push --yes',
+				'  drangler push --only campus_news --message "Fix the footer" --yes'
 			].join('\n')
-		)
-		.action(async (path: string | undefined, opts, command) => {
-			const bound = bind(command);
-			await runSitesPush(bound.ctx, path, { ...opts, globals: bound.globals });
-		});
+		);
+	pushOptions(sites.command('push')).description('The same as `drangler push`');
 
 	withDashboard(sites.command('revisions'))
 		.argument('[site]', SITE_ARG)

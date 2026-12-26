@@ -1,3 +1,4 @@
+import { detectProject, packageOf } from '@drupflare/buildsmith/migrate';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -7,14 +8,13 @@ import {
 	runModifyRequire,
 	runModifyRevisions,
 	runModifyRollback,
-	runModifyStatus,
-	runModifyUpload
+	runModifyStatus
 } from '../../src/commands/modify';
 import { runSiteClaim, type SiteClaimReport } from '../../src/commands/site';
 import { defaultContext, type Context } from '../../src/context';
 import { nodeFiles } from '../../src/host/files';
 import { bufferIo, type BufferIo } from '../../src/io';
-import { detectProject, packageOf } from '../../src/modify/detect';
+import { run as runCli } from '../../src/run';
 import { planBuild, runPlan } from '../../src/workspace/build';
 import { readState } from '../../src/workspace/layout';
 import { resolveSource } from '../../src/workspace/source';
@@ -157,6 +157,25 @@ describe.skipIf(skip)('drangler modify against a real dev site', () => {
 		return { report: io.json<T>(), error };
 	}
 
+	/** `drangler modify upload` through the parser; the report is the first JSON document */
+	async function upload<T>(cwd: string): Promise<{ report: T; error: Error | null }> {
+		const io = bufferIo();
+		const code = await runCli(ctxWith(io, cwd), [
+			'modify',
+			'upload',
+			'--site',
+			worker.origin,
+			'--token',
+			token,
+			'--json',
+			'--yes'
+		]);
+		return {
+			report: JSON.parse(io.stdout[0] ?? 'null') as T,
+			error: code === 0 ? null : new Error(io.stderr.join('\n'))
+		};
+	}
+
 	/**
 	 * One read, retried through `warming`. The key keeps the URL stable across the retries, because
 	 * a path the fill chain has not yet seen answers 503 until it has rendered it once, and differs
@@ -246,9 +265,8 @@ describe.skipIf(skip)('drangler modify against a real dev site', () => {
 
 		it('uploads it, and the revision drangler computed is the one the site stored', async () => {
 			expect(token).not.toBe('');
-			const up = await drive<{ applied: boolean; rolledBack: boolean; rev: string | null }>(
-				project,
-				(ctx, globals) => runModifyUpload(ctx, { globals })
+			const up = await upload<{ applied: boolean; rolledBack: boolean; rev: string | null }>(
+				project
 			);
 			expect(up.error).toBeNull();
 			expect(up.report).toMatchObject({ applied: true, rolledBack: false });
@@ -281,12 +299,12 @@ describe.skipIf(skip)('drangler modify against a real dev site', () => {
 
 		it('sends only the changed file, and the site serves the new code', async () => {
 			writeTree(project, probeFiles('probe-v2'));
-			const up = await drive<{
+			const up = await upload<{
 				applied: boolean;
 				rev: string | null;
 				plan: { have: string[]; want: string[] };
 				stored: number;
-			}>(project, (ctx, globals) => runModifyUpload(ctx, { globals }));
+			}>(project);
 			expect(up.error).toBeNull();
 			expect(up.report.plan.have).toHaveLength(3);
 			expect(up.report.plan.want).toHaveLength(1);
@@ -298,12 +316,12 @@ describe.skipIf(skip)('drangler modify against a real dev site', () => {
 
 		it('refuses a revision that breaks the boot and keeps the previous one serving', async () => {
 			writeFileSync(join(project, `${PACKAGE}.module`), '<?php\nfunction (\n');
-			const up = await drive<{
+			const up = await upload<{
 				applied: boolean;
 				rolledBack: boolean;
 				rev: string | null;
 				error: string | null;
-			}>(project, (ctx, globals) => runModifyUpload(ctx, { globals }));
+			}>(project);
 			expect(up.error).not.toBeNull();
 			expect(up.report.rolledBack).toBe(true);
 			expect(up.report.error).not.toBeNull();
@@ -369,9 +387,7 @@ describe.skipIf(skip)('drangler modify against a real dev site', () => {
 			expect(req.error, JSON.stringify(req.report)).toBeNull();
 			expect(req.report.packages[0]).toMatchObject({ installed: true, error: null });
 
-			const up = await drive<{ applied: boolean }>(dir, (ctx, globals) =>
-				runModifyUpload(ctx, { dir, globals })
-			);
+			const up = await upload<{ applied: boolean }>(dir);
 			expect(up.error).toBeNull();
 			expect(up.report.applied).toBe(true);
 
@@ -392,9 +408,7 @@ describe.skipIf(skip)('drangler modify against a real dev site', () => {
 			const dir = await checkout(c.repo, c.sha);
 			if (dir === null) return t.skip();
 
-			const up = await drive<{ applied: boolean }>(dir, (ctx, globals) =>
-				runModifyUpload(ctx, { dir, globals })
-			);
+			const up = await upload<{ applied: boolean }>(dir);
 			expect(up.error).toBeNull();
 			expect(up.report.applied).toBe(true);
 

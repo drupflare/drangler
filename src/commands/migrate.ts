@@ -1,7 +1,35 @@
+import { convertDump, DO_STATEMENT_CHARS, type Dialect } from '@drupflare/buildsmith/db';
+import {
+	assumedTarget,
+	buildPlan,
+	codeTree,
+	deltaPlan,
+	destination,
+	emptySurvey,
+	parseTarget,
+	probeTargetPhp,
+	readSourceCode,
+	recoverFiles,
+	refusingTransport,
+	renderPlan,
+	replayTransport,
+	runSurvey,
+	statedTarget,
+	surveyPlan,
+	unpublishPrefill,
+	writeRecovered,
+	type Direction,
+	type SiteSurvey,
+	type SshTarget,
+	type TargetRuntime,
+	type Transcript,
+	type Transport
+} from '@drupflare/buildsmith/migrate';
 import type { GlobalOptions } from '../config/globals';
 import type { Context } from '../context';
 import { DranglerError, FindingError, UsageError } from '../errors';
 import { emit, bytes as humanBytes, kv, table } from '../format';
+import { addCodeRows, emptyCacheBins } from '../host/site-db';
 import {
 	DEFAULT_CHECKPOINT,
 	digestOf,
@@ -10,29 +38,8 @@ import {
 	readCheckpoint,
 	writeCheckpoint
 } from '../migrate/checkpoint';
-import { convertDump, DO_STATEMENT_CHARS, type Dialect } from '../migrate/convert';
-import { deltaPlan } from '../migrate/delta';
-import { recoverFiles, writeRecovered } from '../migrate/files';
-import { buildPlan, renderPlan } from '../migrate/plan';
-import { codeTree } from '../migrate/preview';
-import type { Direction } from '../migrate/rules';
-import { addCodeRows, emptyCacheBins, unpublishPrefill } from '../migrate/site-db';
-import { readSourceCode } from '../migrate/source-code';
-import { emptySurvey, runSurvey, surveyPlan, type SiteSurvey } from '../migrate/survey';
-import { destination, parseTarget, type SshTarget } from '../migrate/target';
-import {
-	assumedTarget,
-	probeTargetPhp,
-	statedTarget,
-	type TargetRuntime
-} from '../migrate/target-runtime';
-import {
-	refusingTransport,
-	replayTransport,
-	sshTransport,
-	type Transcript,
-	type Transport
-} from '../migrate/transport';
+import { deltaInCli, planInCli } from '../migrate/commands';
+import { sshTransport } from '../migrate/transport';
 import { inWorkspace } from '../workspace/artifacts';
 import {
 	applyCopy,
@@ -188,7 +195,10 @@ export async function runPlanCommand(ctx: Context, opts: PlanOptions): Promise<v
 		throw new UsageError(`no such directory: ${opts.code}`);
 	}
 	const source = opts.code === undefined ? null : readSourceCode(ctx.files, opts.code);
-	const plan = buildPlan(survey, direction, await resolveTarget(ctx, opts), null, source);
+	const plan = planInCli(
+		buildPlan(survey, direction, await resolveTarget(ctx, opts), null, source),
+		survey.drupal.uri
+	);
 
 	emit(ctx.io, opts.json === true, plan, () => renderPlan(plan));
 
@@ -857,7 +867,7 @@ export function runDeltaCommand(ctx: Context, opts: DeltaOptions): void {
 		opts.survey === undefined || !ctx.files.exists(opts.survey)
 			? []
 			: tablesFromSurvey(ctx, opts.survey);
-	const plan = deltaPlan(discovered);
+	const plan = deltaInCli(deltaPlan(discovered));
 	emit(ctx.io, opts.globals.json, plan, () => [
 		...kv([
 			['tables', String(plan.tables.length)],
@@ -902,7 +912,7 @@ export interface CutoverOptions {
  * reads, and every item below is something only the person doing the cutover can observe.
  */
 export function runCutoverCommand(ctx: Context, opts: CutoverOptions): void {
-	const plan = deltaPlan();
+	const plan = deltaInCli(deltaPlan());
 	const unsafe = [
 		{
 			id: 'writes-after-the-last-read',

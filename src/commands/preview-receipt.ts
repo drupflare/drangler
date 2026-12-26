@@ -1,12 +1,12 @@
-import { join } from 'node:path';
-import type { Context } from '../context';
 import {
 	parseDeploymentReceipt,
 	serializeDeploymentReceipt,
 	type CapabilityFinding,
 	type DeploymentReceipt,
 	type ReceiptState
-} from '../migrate/source-identity';
+} from '@drupflare/buildsmith/migrate';
+import { join } from 'node:path';
+import type { Context } from '../context';
 
 /** how long a receipt stays good; a later run re-observes the duplicate instead of trusting it */
 export const RECEIPT_TTL_MS = 7 * 24 * 60 * 60_000;

@@ -1,3 +1,13 @@
+import {
+	detectProject,
+	manifestRev,
+	packageOf,
+	selectPackageFiles,
+	type DetectedPackage,
+	type DetectedProject,
+	type PackageSelection
+} from '@drupflare/buildsmith/migrate';
+import { compareTrees } from '@drupflare/buildsmith/storage';
 import { dirname, resolve } from 'node:path';
 import {
 	globalConfigPath,
@@ -12,18 +22,10 @@ import { DranglerError, FindingError, UsageError } from '../errors';
 import { emit, bytes as humanBytes, kv, table } from '../format';
 import { probeClaim, probeSite } from '../health/probe';
 import { checkPackage, type CheckReport } from '../modify/check';
-import {
-	detectProject,
-	packageOf,
-	selectPackageFiles,
-	type DetectedPackage,
-	type DetectedProject,
-	type PackageSelection
-} from '../modify/detect';
+import { refuseGitSource, refusePartial, siteRemotes } from '../modify/source';
 import {
 	applyReply,
 	declare,
-	manifestRev,
 	shortRev,
 	uploadPackage,
 	type DeclaredFile,
@@ -52,7 +54,7 @@ interface Resolved {
  * that declared it, which is what lets `drangler.json` say `"root": "."` and still mean the project
  * rather than wherever the shell happens to be.
  */
-function projectDir(ctx: Context, opts: ModifyOptions): string {
+export function projectDir(ctx: Context, opts: { dir?: string; globals: GlobalOptions }): string {
 	if (opts.dir !== undefined && opts.dir !== '') return resolve(ctx.cwd, opts.dir);
 	const configured = readModule(opts.globals.config);
 	if (configured.root === null || configured.root === '') return ctx.cwd;
@@ -264,7 +266,7 @@ export async function runModifyStatus(ctx: Context, opts: ModifyOptions): Promis
 		package: pkg.name,
 		mount: pkg.mount,
 		local: {
-			rev: await manifestRev(declared),
+			rev: manifestRev(declared),
 			files: declared.length,
 			bytes: selection.totalBytes
 		},
@@ -450,47 +452,61 @@ async function diffAgainstLive(
 	if (reply.status >= 400) {
 		throw new DranglerError('modify', replyError(reply, 'the site refused the plan'));
 	}
-	const counts = { ...NO_COUNTS, ...((reply.body['counts'] as Record<DiffKind, number>) ?? {}) };
 	const want = new Set(asStringList(reply.body['want']));
-	const removed = asStringList(reply.body['removed']);
 	const live = await ownerCall(ctx, owner, '/modify', {
 		params: { action: 'manifest', package: pkg, rev: 'active' }
 	});
-	const manifest =
+	const compared =
 		live.status >= 400
 			? null
-			: ((live.body['manifest'] as Record<string, string> | undefined) ?? {});
-
-	const changes: ModifyDiffReport['changes'] = [];
-	const notes: string[] = [];
-	if (manifest === null) {
-		notes.push(
-			"this package has no stored revision, so the counts are the site's and the per-path split is not available"
-		);
-	} else {
-		for (const file of declared) {
-			const before = manifest[file.path];
-			changes.push({
-				path: file.path,
-				kind:
-					before === undefined ? 'added' : before === file.hash ? 'unchanged' : 'modified'
-			});
-		}
-		for (const path of removed) changes.push({ path, kind: 'removed' });
-	}
-	if (removed.length === 200) {
-		notes.push('the site caps the removed list at 200 paths, so there may be more');
-	}
+			: compareManifest(
+					(live.body['manifest'] as Record<string, string> | undefined) ?? {},
+					declared
+				);
 	return {
 		package: pkg,
 		comparedTo: 'what is live',
 		files: declared.length,
-		changes: changes.sort((a, b) => (a.path < b.path ? -1 : 1)),
+		changes: compared?.changes ?? [],
 		outgoing: declared.filter((file) => want.has(file.hash)).map((file) => file.path),
-		counts,
+		// with no stored revision the site's own counts are all there is
+		counts: compared?.counts ?? {
+			...NO_COUNTS,
+			...((reply.body['counts'] as Record<DiffKind, number>) ?? {})
+		},
 		rowsWritten: Number(reply.body['rowsWritten'] ?? 0),
 		clean: false,
-		notes
+		notes:
+			compared === null
+				? [
+						"this package has no stored revision, so the counts are the site's and the per-path split is not available"
+					]
+				: []
+	};
+}
+
+/** a stored manifest against the files on disk, by the planner the dashboard uses */
+export function compareManifest(
+	manifest: Record<string, string>,
+	declared: readonly DeclaredFile[]
+): { counts: Record<DiffKind, number>; changes: ModifyDiffReport['changes'] } {
+	const plan = compareTrees(
+		Object.entries(manifest).map(([path, digest]) => ({ path, digest })),
+		declared.map(({ path, hash }) => ({ path, digest: hash }))
+	);
+	const changes: ModifyDiffReport['changes'] = [
+		...plan.added.map((e) => ({ path: e.path, kind: 'added' as const })),
+		...plan.changed.map((e) => ({ path: e.after.path, kind: 'modified' as const })),
+		...plan.removed.map((e) => ({ path: e.path, kind: 'removed' as const }))
+	];
+	return {
+		counts: {
+			added: plan.added.length,
+			modified: plan.changed.length,
+			removed: plan.removed.length,
+			unchanged: plan.unchanged
+		},
+		changes: changes.sort((a, b) => (a.path < b.path ? -1 : 1))
 	};
 }
 
@@ -509,28 +525,13 @@ async function diffAgainstRevision(
 		throw new DranglerError('modify', replyError(reply, `no revision \`${rev}\` on this site`));
 	}
 	const manifest = (reply.body['manifest'] as Record<string, string> | undefined) ?? {};
-	const counts = { ...NO_COUNTS };
-	const changes: ModifyDiffReport['changes'] = [];
-	const seen = new Set<string>();
-	for (const file of declared) {
-		seen.add(file.path);
-		const before = manifest[file.path];
-		const kind: DiffKind =
-			before === undefined ? 'added' : before === file.hash ? 'unchanged' : 'modified';
-		counts[kind]++;
-		changes.push({ path: file.path, kind });
-	}
-	for (const path of Object.keys(manifest)) {
-		if (seen.has(path)) continue;
-		counts.removed++;
-		changes.push({ path, kind: 'removed' });
-	}
+	const { counts, changes } = compareManifest(manifest, declared);
 	const stored = new Set(Object.values(manifest));
 	return {
 		package: pkg,
 		comparedTo: `rev ${shortRev(String(reply.body['rev'] ?? rev))}`,
 		files: declared.length,
-		changes: changes.sort((a, b) => (a.path < b.path ? -1 : 1)),
+		changes,
 		// a hash the revision named is a blob the site holds, so it needs no bytes
 		outgoing: declared.filter((file) => !stored.has(file.hash)).map((file) => file.path),
 		counts,
@@ -571,7 +572,7 @@ async function gatherCheck(ctx: Context, opts: ModifyCheckOptions): Promise<Chec
 	});
 }
 
-function renderCheck(report: CheckReport): string[] {
+export function renderCheck(report: CheckReport): string[] {
 	const lines = kv([
 		['package', report.package],
 		['mounts to', report.mount],
@@ -618,58 +619,7 @@ function renderCheck(report: CheckReport): string[] {
 	return lines;
 }
 
-export interface ModifyUploadOptions extends ModifyCheckOptions {
-	/** the revision label; defaults to the git subject when there is one */
-	message?: string;
-	/** upload despite a check finding */
-	force?: boolean;
-	/** skip the site's boot check on this commit; the caller verifies once after its batch */
-	deferVerify?: boolean;
-}
-
-/**
- * check, plan, blobs, commit.
- *
- * A rolled-back commit exits 1 rather than 3: the kernel refused to boot against the new tree, the
- * site put back what it had, and nothing the caller asked for happened. A `--force`d check finding
- * exits 3, because the upload did land and something was said about it.
- */
-export async function runModifyUpload(ctx: Context, opts: ModifyUploadOptions): Promise<void> {
-	const { project, pkg, selection } = await resolveProject(ctx, opts);
-	const owner = ownerTarget(opts.globals);
-	const check = await checkPackage(ctx, project, pkg, selection, {
-		...(opts.php === undefined ? {} : { php: opts.php }),
-		...(opts.deps === true ? { deps: true, owner } : {})
-	});
-	if (!check.ok && opts.force !== true) {
-		emit(ctx.io, opts.globals.json, check, () => renderCheck(check));
-		throw new FindingError(
-			'modify-check',
-			`${check.findings.length} finding(s) on ${check.package}; pass --force to upload anyway`
-		);
-	}
-
-	const label = opts.message ?? (await gitSubject(ctx, project)) ?? `upload from ${project.dir}`;
-	const result = await uploadPackage(ctx, owner, pkg, selection, {
-		label,
-		origin: project.dir,
-		...(opts.deferVerify === true ? { verify: false } : {}),
-		...(opts.globals.dryRun ? { dryRun: true } : {})
-	});
-	emit(ctx.io, opts.globals.json, { ...result, check, refused: selection.refused }, () =>
-		renderUpload(result, label)
-	);
-
-	if (result.error !== null) throw new DranglerError('modify', result.error);
-	if (!check.ok) {
-		throw new FindingError(
-			'modify-check',
-			`${check.findings.length} finding(s) were overridden by --force`
-		);
-	}
-}
-
-function renderUpload(result: UploadResult, label: string): string[] {
+export function renderUpload(result: UploadResult, label: string): string[] {
 	const lines = kv([
 		['package', result.package],
 		[
@@ -1104,8 +1054,10 @@ export async function runModifyEnable(
 	}
 }
 
-export interface ModifyReleaseOptions extends ModifyUploadOptions {
+export interface ModifyReleaseOptions extends ModifyOptions {
 	tag?: string;
+	/** the revision label; the tag when unset */
+	message?: string;
 }
 
 /**
@@ -1151,7 +1103,9 @@ export async function runModifyRelease(ctx: Context, opts: ModifyReleaseOptions)
 	}
 
 	const { pkg, selection } = await resolveProject(ctx, opts);
+	refusePartial(pkg.name, selection.refused);
 	const owner = ownerTarget(opts.globals);
+	refuseGitSource(await siteRemotes(ctx, owner));
 	const result = await uploadPackage(ctx, owner, pkg, selection, {
 		label: opts.message ?? tag,
 		origin: tagged.stdout.trim(),
@@ -1165,7 +1119,7 @@ export async function runModifyRelease(ctx: Context, opts: ModifyReleaseOptions)
 }
 
 /** the subject of the commit on disk, when there is one; the default revision label */
-async function gitSubject(ctx: Context, project: DetectedProject): Promise<string | null> {
+export async function gitSubject(ctx: Context, project: DetectedProject): Promise<string | null> {
 	if (!project.repository) return null;
 	const result = await ctx.runner.run('git', ['log', '-1', '--format=%s'], { cwd: project.dir });
 	const subject = result.stdout.trim();

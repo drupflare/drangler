@@ -1,9 +1,14 @@
+import {
+	detectProject,
+	manifestRev,
+	packageOf,
+	selectPackageFiles
+} from '@drupflare/buildsmith/migrate';
 import type { GlobalOptions } from '../config/globals';
 import type { Context } from '../context';
 import { DranglerError, FindingError, UsageError } from '../errors';
 import { emit, kv, table } from '../format';
-import { detectProject, packageOf, selectPackageFiles } from '../modify/detect';
-import { declare, manifestRev, uploadPackage } from '../modify/upload';
+import { declare, uploadPackage } from '../modify/upload';
 import { pause, type OwnerTarget } from '../owner';
 import { planBuild, runPlan, type BuildOptions, type BuildReport } from '../workspace/build';
 import {
@@ -415,7 +420,7 @@ async function mountModules(
 			if (opts.stop.stopped()) return;
 			const pkg = packageOf(project);
 			const selection = await selectPackageFiles(ctx.files, pkg);
-			const rev = await manifestRev(await declare(selection));
+			const rev = manifestRev(await declare(selection));
 			if (seen.get(pkg.name) === rev) continue;
 			seen.set(pkg.name, rev);
 			const result = await uploadPackage(ctx, owner, pkg, selection, {

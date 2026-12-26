@@ -1,3 +1,4 @@
+import type { Transport } from '@drupflare/buildsmith/migrate';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,7 +14,6 @@ import {
 import { readReceipt, writeReceipt } from '../src/commands/preview-receipt';
 import { nodeRunner, type CommandResult } from '../src/host/exec';
 import { nodeFiles } from '../src/host/files';
-import type { Transport } from '../src/migrate/transport';
 import { ok, testContext, testGlobals } from './helpers';
 
 const DOCROOT = '/opt/drupal/web';

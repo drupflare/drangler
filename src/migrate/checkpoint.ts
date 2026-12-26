@@ -1,6 +1,6 @@
+import type { SiteSurvey } from '@drupflare/buildsmith/migrate';
 import { UsageError } from '../errors';
 import type { FileHost } from '../host/files';
-import type { SiteSurvey } from './survey';
 
 /**
  * One file that says how far a migration got, so a flake resumes rather than restarts.

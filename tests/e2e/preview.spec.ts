@@ -1,3 +1,4 @@
+import { refuseRemote } from '@drupflare/buildsmith/migrate';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +9,6 @@ import { defaultContext, type Context } from '../../src/context';
 import { nodeRunner, type CommandRunner } from '../../src/host/exec';
 import { nodeFiles } from '../../src/host/files';
 import { bufferIo } from '../../src/io';
-import { refuseRemote } from '../../src/migrate/preview';
 import { DEFAULT_WORKER_SOURCE } from '../../src/workspace/source';
 import { testGlobals } from '../helpers';
 import { compose, composeOrThrow, dockerGate, sh } from './helpers/docker';

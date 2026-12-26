@@ -1,5 +1,3 @@
-import type { Context } from '../context';
-import { ownerCall, type OwnerTarget } from '../owner';
 import {
 	composerNameOf,
 	MAX_BODY_BYTES,
@@ -8,7 +6,9 @@ import {
 	type DetectedProject,
 	type PackageFile,
 	type PackageSelection
-} from './detect';
+} from '@drupflare/buildsmith/migrate';
+import type { Context } from '../context';
+import { ownerCall, type OwnerTarget } from '../owner';
 import { packBlobs, readBlob } from './upload';
 
 /** extensions `php -l` can say anything about; a `.yml` or a `.twig` is not one of them */

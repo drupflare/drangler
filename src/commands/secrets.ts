@@ -1,7 +1,7 @@
+import { scanPaths } from '@drupflare/buildsmith/migrate';
 import type { Context } from '../context';
 import { FindingError, UsageError } from '../errors';
 import { emit, kv } from '../format';
-import { scanPaths } from '../secrets/scan';
 
 export interface SecretsScanOptions {
 	json?: boolean;

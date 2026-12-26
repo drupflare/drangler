@@ -1,5 +1,6 @@
 import { gzipSync } from 'node:zlib';
 import { parseWranglerConfig } from '../cloudflare/config';
+import type { PlannedPackage } from '../commands/push';
 import { UsageError } from '../errors';
 import type { FileHost } from '../host/files';
 
@@ -45,18 +46,7 @@ export interface EditPackage {
 	requestBytes: number;
 }
 
-export interface DrupalPlan {
-	kind: 'drupal';
-	root: string;
-	packages: EditPackage[];
-	skipped: string[];
-}
-
-export type ProjectPlan = WorkerPlan | DrupalPlan;
-
 const WRANGLER_CONFIGS = ['wrangler.jsonc', 'wrangler.json'] as const;
-const TREES = ['modules', 'themes', 'profiles'] as const;
-const MACHINE_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 const SEGMENT = /^[A-Za-z0-9_.-]+$/;
 
 /** never part of a build or a module; credentials and tool state in particular */
@@ -259,14 +249,6 @@ export function checkWorkerLimits(plan: WorkerPlan, archiveBytes: number | null)
 
 const mib = (n: number) => `${(n / (1024 * 1024)).toFixed(2)} MiB`;
 
-/** the Drupal root: this folder, or its `web` folder, whichever holds the custom directories */
-export function drupalRoot(files: FileHost, dir: string): string | null {
-	for (const candidate of [dir, join(dir, 'web')]) {
-		if (TREES.some((tree) => isDir(files, join(candidate, `${tree}/custom`)))) return candidate;
-	}
-	return null;
-}
-
 /** the JSON a package becomes on the wire, which is what the dashboard measures */
 export function requestBytes(files: { path: string; content: string }[], note: string): number {
 	return Buffer.byteLength(JSON.stringify({ files, note }));
@@ -274,85 +256,50 @@ export function requestBytes(files: { path: string; content: string }[], note: s
 
 export const defaultNote = (name: string): string => `Pushed with drangler: ${name}`;
 
-export function planDrupal(
+/** the planned packages as the edit route takes them: text files, one request a package */
+export function editPackages(
 	files: FileHost,
-	root: string,
-	opts: { only?: readonly string[]; note?: string } = {}
-): DrupalPlan {
-	const skipped = new Set<string>();
-	const packages: EditPackage[] = [];
+	planned: readonly PlannedPackage[],
+	note?: string
+): EditPackage[] {
 	const problems: string[] = [];
-	const decoder = new TextDecoder('utf-8', { fatal: true });
-	for (const tree of TREES) {
-		const base = join(root, `${tree}/custom`);
-		if (!isDir(files, base)) continue;
-		for (const entry of [...files.readDir(base)].sort((a, b) => (a.name < b.name ? -1 : 1))) {
-			if (!entry.directory) continue;
-			if (opts.only !== undefined && !opts.only.includes(entry.name)) continue;
-			if (!MACHINE_NAME.test(entry.name)) {
+	const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+	const packages = planned.map(({ pkg, selection }): EditPackage => {
+		const content: { path: string; content: string }[] = [];
+		for (const file of selection.files) {
+			if (!file.path.split('/').every((segment) => SEGMENT.test(segment))) {
 				problems.push(
-					`${tree}/custom/${entry.name} is not a machine name (lowercase letters, digits and underscores, starting with a letter)`
+					`${file.path} has characters the dashboard does not accept in a path`
 				);
 				continue;
 			}
-			const content: { path: string; content: string }[] = [];
-			for (const file of walk(
-				files,
-				join(base, entry.name),
-				`${tree}/custom/${entry.name}`,
-				skipped
-			)) {
-				if (!file.rel.split('/').every((segment) => SEGMENT.test(segment))) {
-					problems.push(
-						`${file.rel} has characters the dashboard does not accept in a path`
-					);
-					continue;
-				}
-				let text: string;
-				try {
-					text = decoder.decode(files.readBytes(file.abs));
-				} catch {
-					problems.push(
-						`${file.rel} is not UTF-8 text; the edit route takes text only, and leaving it out would remove it from the site`
-					);
-					continue;
-				}
-				content.push({ path: file.rel, content: text });
-			}
-			if (content.length === 0) {
-				problems.push(`${tree}/custom/${entry.name} holds no files`);
-				continue;
-			}
-			const note = (opts.note ?? defaultNote(entry.name)).trim();
-			packages.push({
-				name: entry.name,
-				tree,
-				files: content,
-				bytes: content.reduce((sum, f) => sum + Buffer.byteLength(f.content), 0),
-				requestBytes: requestBytes(content, note)
-			});
-		}
-	}
-	if (opts.only !== undefined) {
-		for (const name of opts.only) {
-			if (
-				!packages.some((p) => p.name === name) &&
-				!problems.some((p) => p.includes(`/${name}`))
-			) {
-				problems.push(`no module, theme or profile named ${name} under ${root}`);
+			try {
+				content.push({
+					path: file.path,
+					content: decoder.decode(files.readBytes(file.local))
+				});
+			} catch {
+				problems.push(
+					`${file.path} is not UTF-8 text; the edit route takes text only, and leaving it out would remove it from the site`
+				);
 			}
 		}
-	}
+		if (content.length === 0) problems.push(`${pkg.mount} holds no files`);
+		return {
+			name: pkg.name,
+			tree: pkg.mount.split('/')[0]!,
+			files: content,
+			bytes: content.reduce((sum, f) => sum + Buffer.byteLength(f.content), 0),
+			requestBytes: requestBytes(content, (note ?? defaultNote(pkg.name)).trim())
+		};
+	});
 	if (problems.length > 0) {
 		throw new UsageError(
 			`${problems.length} problem(s) with the custom code:\n${problems.map((p) => `  ${p}`).join('\n')}`
 		);
 	}
-	if (packages.length === 0) {
-		throw new UsageError(`no custom modules, themes or profiles under ${root}`);
-	}
 	checkPackageLimits(packages);
-	return { kind: 'drupal', root, packages, skipped: [...skipped].sort() };
+	return packages;
 }
 
 /**
@@ -378,31 +325,5 @@ export function checkPackageLimits(packages: readonly EditPackage[]): void {
 
 // #endregion
 
-// #region choosing
-
-/**
- * What a project is, from what is on disk.
- *
- * A worker project has a wrangler config; a Drupal project has custom module, theme or profile
- * folders. Both at once is refused rather than guessed, and `--kind` settles it.
- */
-export function detectKind(files: FileHost, dir: string, force?: ProjectKind): ProjectKind {
-	if (force !== undefined) return force;
-	const worker = WRANGLER_CONFIGS.some((name) => files.exists(join(dir, name)));
-	const drupal = drupalRoot(files, dir) !== null;
-	if (worker && drupal) {
-		throw new UsageError(
-			`${dir} looks like a worker project and a Drupal project; say which with --kind worker or --kind drupal`
-		);
-	}
-	if (worker) return 'worker';
-	if (drupal) return 'drupal';
-	throw new UsageError(
-		`${dir} is neither a worker project (a wrangler.jsonc with a built main) nor a Drupal project (modules/custom, themes/custom or profiles/custom)`
-	);
-}
-
 /** which dashboard site kind each project kind goes to */
 export const SITE_KIND: Record<ProjectKind, string> = { worker: 'custom', drupal: 'drupal' };
-
-// #endregion

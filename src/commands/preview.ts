@@ -1,3 +1,68 @@
+import { convertDump } from '@drupflare/buildsmith/db';
+import {
+	assetHeadersFile,
+	assumedTarget,
+	blankingOverrides,
+	blankOverrideCredentials,
+	buildPlan,
+	CODE_DIRS,
+	codeCommand,
+	codeTree,
+	composerLockCommands,
+	describeCredential,
+	devVarLine,
+	dialectOf,
+	discoverLayout,
+	discoveryCommands,
+	domainsText,
+	drushPrefix,
+	dumpCommand,
+	filesCommand,
+	forceAggregationOff,
+	isCarried,
+	isSecretName,
+	MAIL_SENDER_OVERRIDE,
+	mergeOverrides,
+	missingLibraries,
+	parseConfigOverrides,
+	parseHtaccess,
+	parseRedisState,
+	parseSettings,
+	parseTarget,
+	privateFilesCommand,
+	publishableRootFiles,
+	readOnlyTransport,
+	readSourceIdentity,
+	REDIS_STATE_SCRIPT,
+	renderPlan,
+	rootFilesCommand,
+	rootListCommand,
+	runSurvey,
+	serverRulesCommands,
+	settingsCommands,
+	settingsOverrides,
+	settingsReport,
+	SOURCE_FINDING_IDS,
+	statedTarget,
+	surveyPlan,
+	trustedHosts,
+	walkSiteFiles,
+	wellKnownCommand,
+	WORKER_MAIL_PLUGIN,
+	type CodeTree,
+	type ConfigOverrides,
+	type Credential,
+	type Finding,
+	type RedisRow,
+	type ServerRules,
+	type SettingsAssignment,
+	type SiteDbReport,
+	type SiteSurvey,
+	type SourceIdentity,
+	type SourceLayout,
+	type SshTarget,
+	type Transport
+} from '@drupflare/buildsmith/migrate';
 import { join } from 'node:path';
 import { workersPlan } from '../cloudflare/api';
 import { target as cloudflareTarget } from '../cloudflare/client';
@@ -5,67 +70,9 @@ import type { GlobalOptions } from '../config/globals';
 import type { Context } from '../context';
 import { DranglerError, FindingError, ProbeError, UsageError } from '../errors';
 import { emit, bytes as humanBytes, kv, table } from '../format';
-import { convertDump } from '../migrate/convert';
-import {
-	blankingOverrides,
-	blankOverrideCredentials,
-	describeCredential,
-	isCarried,
-	isSecretName,
-	mergeOverrides,
-	readCredentials,
-	type Credential
-} from '../migrate/credentials';
-import {
-	discoverLayout,
-	discoveryCommands,
-	drushPrefix,
-	type SourceLayout
-} from '../migrate/discover';
-import { MAIL_SENDER_OVERRIDE, readMailSender, WORKER_MAIL_PLUGIN } from '../migrate/mail-system';
-import { buildPlan, renderPlan } from '../migrate/plan';
-import { forceAggregationOff } from '../migrate/platform';
-import {
-	assetHeadersFile,
-	buildSiteDb,
-	CODE_DIRS,
-	codeCommand,
-	codeTree,
-	composerLockCommands,
-	devVarLine,
-	dialectOf,
-	domainsText,
-	dumpCommand,
-	filesCommand,
-	missingLibraries,
-	parseConfigOverrides,
-	parseHtaccess,
-	parseSettings,
-	privateFilesCommand,
-	publishableRootFiles,
-	readOnlyTransport,
-	rootFilesCommand,
-	rootListCommand,
-	serverRulesCommands,
-	settingsCommands,
-	settingsOverrides,
-	settingsReport,
-	trustedHosts,
-	walkFiles,
-	wellKnownCommand,
-	type CodeTree,
-	type ConfigOverrides,
-	type ServerRules,
-	type SettingsAssignment,
-	type SiteDbReport
-} from '../migrate/preview';
-import { readSourceIdentity, type SourceIdentity } from '../migrate/read-identity';
-import { parseRedisState, REDIS_STATE_SCRIPT, type RedisRow } from '../migrate/redis-state';
-import { SOURCE_FINDING_IDS, type Finding } from '../migrate/rules';
-import { runSurvey, surveyPlan, type SiteSurvey } from '../migrate/survey';
-import { parseTarget, type SshTarget } from '../migrate/target';
-import { assumedTarget, statedTarget } from '../migrate/target-runtime';
-import { sshTransport, type Transport } from '../migrate/transport';
+import { buildSiteDb, readCredentials, readMailSender } from '../host/site-db';
+import { planInCli } from '../migrate/commands';
+import { sshTransport } from '../migrate/transport';
 import { ownerCall, type OwnerTarget } from '../owner';
 import { workerGaps } from '../workspace/capabilities';
 import { readState } from '../workspace/layout';
@@ -564,7 +571,7 @@ export async function runPreviewCommand(ctx: Context, given: PreviewOptions): Pr
 				break;
 			}
 			case 'plan': {
-				const plan = buildPlan(survey!, 'to-worker', targetRuntime);
+				const plan = planInCli(buildPlan(survey!, 'to-worker', targetRuntime));
 				if (!json) for (const line of renderPlan(plan)) ctx.io.out(line);
 				if (plan.counts.blocker > 0) {
 					finish(step.id);
@@ -618,7 +625,7 @@ export async function runPreviewCommand(ctx: Context, given: PreviewOptions): Pr
 				const dir = join(out, 'files');
 				const protectedDirs: string[] = [];
 				fileList = ctx.files.exists(dir)
-					? walkFiles(ctx.files, dir, '', protectedDirs)
+					? walkSiteFiles(ctx.files, dir, '', protectedDirs)
 					: [];
 				let privateNote = '';
 				const privatePath = survey!.files.private ?? null;
@@ -639,7 +646,7 @@ export async function runPreviewCommand(ctx: Context, given: PreviewOptions): Pr
 							);
 						}
 						const top = join(into, privatePath.split('/').filter(Boolean).at(-1)!);
-						privateList = ctx.files.exists(top) ? walkFiles(ctx.files, top) : [];
+						privateList = ctx.files.exists(top) ? walkSiteFiles(ctx.files, top) : [];
 						privateNote = `; ${privateList.length} private file(s)`;
 					}
 				}
@@ -788,7 +795,10 @@ export async function runPreviewCommand(ctx: Context, given: PreviewOptions): Pr
 				}
 				const hosts = trustedHosts(settingsPhp);
 				if (hosts.hosts.length + hosts.patterns.length > 0) {
-					ctx.files.writeText(join(out, 'domains.txt'), domainsText(hosts));
+					ctx.files.writeText(
+						join(out, 'domains.txt'),
+						domainsText(hosts, (host) => `drangler domain add ${host}`)
+					);
 				}
 				settingsBlanked = blankOverrideCredentials(overrides.config, opts.carryKey ?? []);
 				aggregationWasOn = forceAggregationOff(overrides.config);

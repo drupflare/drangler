@@ -1,20 +1,20 @@
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { planPush } from '../src/commands/push';
 import { resolveConfig } from '../src/config/file';
 import {
 	buildArchive,
 	checkPackageLimits,
 	checkWorkerLimits,
-	detectKind,
+	editPackages,
 	LIMITS,
-	planDrupal,
 	planWorker,
 	requestBytes,
 	type EditPackage,
 	type WorkerPlan
 } from '../src/dashboard/push';
 import { EXIT } from '../src/errors';
-import { memoryFiles } from '../src/host/files';
+import { memoryFiles, type MemoryFiles } from '../src/host/files';
 import { run } from '../src/run';
 import {
 	calls,
@@ -35,6 +35,7 @@ import {
 	SITE,
 	SITE2
 } from './dashboard-helpers';
+import { testContext } from './helpers';
 
 const P = PROJECT;
 
@@ -55,6 +56,7 @@ const WORKER_FILES = {
 const DRUPAL_FILES = {
 	[`${P}/modules/custom/alpha/alpha.info.yml`]: 'name: alpha',
 	[`${P}/modules/custom/alpha/src/A.php`]: '<?php class A {}',
+	[`${P}/themes/custom/beta/beta.info.yml`]: 'name: beta\ntype: theme',
 	[`${P}/themes/custom/beta/beta.theme`]: '<?php // beta',
 	[`${P}/modules/custom/alpha/node_modules/x.js`]: 'skipped'
 };
@@ -220,28 +222,13 @@ describe('a linked project', () => {
 
 // #endregion
 
-// #region detection and planning
+// #region planning
 
-describe('what a project is', () => {
-	it('is a worker project when a wrangler config is there', () => {
-		expect(detectKind(memoryFiles(WORKER_FILES), P)).toBe('worker');
-	});
-
-	it('is a Drupal project when the custom folders are there, in the folder or its web folder', () => {
-		expect(detectKind(memoryFiles(DRUPAL_FILES), P)).toBe('drupal');
-		const composer = memoryFiles({ [`${P}/web/themes/custom/beta/beta.theme`]: 'x' });
-		expect(detectKind(composer, P)).toBe('drupal');
-	});
-
-	it('refuses both at once until --kind settles it, and neither with a plain message', () => {
-		const both = memoryFiles({ ...WORKER_FILES, ...DRUPAL_FILES });
-		expect(() => detectKind(both, P)).toThrow(/--kind worker or --kind drupal/);
-		expect(detectKind(both, P, 'drupal')).toBe('drupal');
-		expect(() => detectKind(memoryFiles({ [`${P}/readme.md`]: 'x' }), P)).toThrow(
-			/neither a worker project/
-		);
-	});
-});
+/** the dashboard requests a folder turns into, planned the way `push` plans it */
+async function requests(files: MemoryFiles, only?: string[]): Promise<EditPackage[]> {
+	const plan = await planPush(testContext({ files, cwd: P }), P, only);
+	return editPackages(files, plan.packages);
+}
 
 describe('planning a worker push', () => {
 	it('takes the config, main, the folder main sits in, and the assets folder', () => {
@@ -353,69 +340,84 @@ describe('worker size limits', () => {
 });
 
 describe('planning a Drupal push', () => {
-	it('makes one package per module, theme or profile, text only, with the tree skipped names left out', () => {
-		const plan = planDrupal(memoryFiles(DRUPAL_FILES), P);
-		expect(plan.packages.map((p) => `${p.tree}/${p.name}`)).toEqual([
+	it('makes one package per module, theme or profile, without tests, dotfiles or node_modules', async () => {
+		const files = memoryFiles({
+			...DRUPAL_FILES,
+			[`${P}/modules/custom/alpha/tests/src/ATest.php`]: '<?php',
+			[`${P}/modules/custom/alpha/.env`]: 'SECRET=1'
+		});
+		const packages = await requests(files);
+		expect(packages.map((p) => `${p.tree}/${p.name}`).sort()).toEqual([
 			'modules/alpha',
 			'themes/beta'
 		]);
-		expect(plan.packages[0]?.files.map((f) => f.path)).toEqual([
-			'modules/custom/alpha/alpha.info.yml',
-			'modules/custom/alpha/src/A.php'
-		]);
-		expect(plan.skipped).toEqual(['node_modules']);
+		expect(
+			packages
+				.find((p) => p.name === 'alpha')
+				?.files.map((f) => f.path)
+				.sort()
+		).toEqual(['modules/custom/alpha/alpha.info.yml', 'modules/custom/alpha/src/A.php']);
 	});
 
-	it('narrows to --only and names one that is not there', () => {
-		const files = memoryFiles(DRUPAL_FILES);
-		expect(planDrupal(files, P, { only: ['beta'] }).packages).toHaveLength(1);
-		expect(() => planDrupal(files, P, { only: ['gamma'] })).toThrow(
-			/no module, theme or profile named gamma/
-		);
-	});
-
-	it('refuses a file that is not UTF-8 text, since leaving it out would delete it on the site', () => {
-		const files = memoryFiles(DRUPAL_FILES);
-		files.writeBytes(`${P}/modules/custom/alpha/logo.png`, new Uint8Array([0xff, 0xfe, 0x00]));
-		expect(() => planDrupal(files, P)).toThrow(/logo.png is not UTF-8 text/);
-	});
-
-	it('refuses a folder that is not a machine name and a path the dashboard would not take', () => {
+	it('finds the custom folders under the web folder of a composer tree', async () => {
 		const files = memoryFiles({
-			[`${P}/modules/custom/Bad-Name/a.php`]: 'x',
+			[`${P}/web/core/lib/Drupal.php`]: '<?php',
+			[`${P}/web/themes/custom/beta/beta.info.yml`]: 'name: beta\ntype: theme\n'
+		});
+		expect((await requests(files))[0]?.files[0]?.path).toBe('themes/custom/beta/beta.info.yml');
+	});
+
+	it('narrows to the named packages and names one that is not there', async () => {
+		const files = memoryFiles(DRUPAL_FILES);
+		expect((await requests(files, ['beta'])).map((p) => p.name)).toEqual(['beta']);
+		await expect(requests(files, ['gamma'])).rejects.toThrow(/no package named `gamma`/);
+	});
+
+	it('refuses a file that is not UTF-8 text, since leaving it out would delete it on the site', async () => {
+		const files = memoryFiles(DRUPAL_FILES);
+		files.writeBytes(`${P}/modules/custom/alpha/src/Bad.php`, new Uint8Array([0xff, 0xfe]));
+		await expect(requests(files)).rejects.toThrow(/Bad.php is not UTF-8 text/);
+	});
+
+	it('refuses a path the dashboard would not take', async () => {
+		const files = memoryFiles({
+			[`${P}/modules/custom/ok/ok.info.yml`]: 'name: ok\ntype: module\n',
 			[`${P}/modules/custom/ok/a b.php`]: 'x'
 		});
-		expect(() => planDrupal(files, P)).toThrow(/Bad-Name is not a machine name/);
-		expect(() => planDrupal(files, P, { only: ['ok'] })).toThrow(
-			/characters the dashboard does not accept/
-		);
+		await expect(requests(files)).rejects.toThrow(/characters the dashboard does not accept/);
 	});
 
+	/** `count` files, the info file among them */
 	const many = (count: number) =>
-		memoryFiles(
-			Object.fromEntries(
-				Array.from({ length: count }, (_, i) => [`${P}/modules/custom/big/f${i}.php`, 'x'])
+		memoryFiles({
+			[`${P}/modules/custom/big/big.info.yml`]: 'name: big\ntype: module\n',
+			...Object.fromEntries(
+				Array.from({ length: count - 1 }, (_, i) => [
+					`${P}/modules/custom/big/f${i}.php`,
+					'x'
+				])
 			)
-		);
+		});
 
-	it('takes a package of exactly 500 files and refuses 501, without splitting it', () => {
-		expect(planDrupal(many(LIMITS.editFiles), P).packages[0]?.files).toHaveLength(500);
-		expect(() => planDrupal(many(LIMITS.editFiles + 1), P)).toThrow(
+	it('takes a package of exactly 500 files and refuses 501, without splitting it', async () => {
+		expect((await requests(many(LIMITS.editFiles)))[0]?.files).toHaveLength(500);
+		await expect(requests(many(LIMITS.editFiles + 1))).rejects.toThrow(
 			/501 files.*cannot be split.*replaces the whole module/
 		);
 	});
 
-	it('takes a request of exactly 1 MiB of JSON and refuses one byte more', () => {
+	it('takes a request of exactly 1 MiB of JSON and refuses one byte more', async () => {
 		const note = 'Pushed with drangler: big';
-		const path = 'modules/custom/big/a.txt';
-		const overhead = requestBytes([{ path, content: '' }], note);
+		const info = { path: 'modules/custom/big/big.info.yml', content: 'name: big\n' };
+		const path = 'modules/custom/big/big.module';
+		const overhead = requestBytes([info, { path, content: '' }], note);
 		const at = (extra: number) =>
 			memoryFiles({
+				[`${P}/${info.path}`]: info.content,
 				[`${P}/${path}`]: 'a'.repeat(LIMITS.editRequestBytes - overhead + extra)
 			});
-		const exact = planDrupal(at(0), P);
-		expect(exact.packages[0]?.requestBytes).toBe(LIMITS.editRequestBytes);
-		expect(() => planDrupal(at(1), P)).toThrow(/1.00 MiB.*cannot be split/);
+		expect((await requests(at(0)))[0]?.requestBytes).toBe(LIMITS.editRequestBytes);
+		await expect(requests(at(1))).rejects.toThrow(/1.00 MiB.*cannot be split/);
 	});
 
 	it('checks the limits on any package list', () => {
@@ -436,11 +438,11 @@ describe('planning a Drupal push', () => {
 
 // #region the push command
 
-describe('sites push --dry-run', () => {
+describe('a dry run through the dashboard', () => {
 	it('lists the files and routes for a worker project, and sends nothing, not even a read', async () => {
 		const d = dashboard();
 		const ctx = context(d.fetch, WORKER_FILES, { link: { site: SITE, organization: ORG } });
-		expect(await run(ctx, ['sites', 'push', '--dry-run', '--json'])).toBe(EXIT.OK);
+		expect(await run(ctx, ['deploy', '--dry-run', '--json'])).toBe(EXIT.OK);
 		expect(d.seen).toHaveLength(0);
 		const report = ctx.io.json<{
 			kind: string;
@@ -457,7 +459,7 @@ describe('sites push --dry-run', () => {
 		]);
 		expect(report.files.map((f) => f.path)).toContain('dist/index.js');
 		expect(report.notes.join(' ')).toContain('replaces the one the site runs');
-		expect(ctx.io.stderr.join('\n')).toContain('push: POST');
+		expect(ctx.io.stderr.join('\n')).toContain('deploy: POST');
 	});
 
 	it('names the route before it sends, and says what a Drupal push removes', async () => {
@@ -474,7 +476,7 @@ describe('sites push --dry-run', () => {
 
 	it('keeps a site name as a placeholder because it would need a read', async () => {
 		const ctx = context(dashboard().fetch, WORKER_FILES);
-		await run(ctx, ['sites', 'push', '--to', 'news', '--dry-run', '--json']);
+		await run(ctx, ['deploy', '--to', 'news', '--dry-run', '--json']);
 		const report = ctx.io.json<{ routes: { path: string }[]; notes: string[] }>();
 		expect(report.routes[1]?.path).toBe(`/api/v1/orgs/${ORG}/sites/{site}/bundle`);
 		expect(report.notes.join(' ')).toContain('looked up first');
@@ -486,7 +488,7 @@ describe('sites push --dry-run', () => {
 	});
 });
 
-describe('sites push to a custom site', () => {
+describe('deploy to a custom site', () => {
 	const bundleId = 'bundle_abc';
 	const intake = (over: Record<string, unknown> = {}) => ({
 		bundleId,
@@ -499,6 +501,7 @@ describe('sites push to a custom site', () => {
 	});
 	const routes = (answer = intake()) => [
 		on('GET', `/api/v1/sites/${SITE}`, json(site(SITE, 'edge', { kind: 'custom' }))),
+		on('GET', `${orgSite()}/remotes`, json({ items: [] })),
 		on(
 			'GET',
 			`${orgSite()}/revisions`,
@@ -528,19 +531,20 @@ describe('sites push to a custom site', () => {
 	it('uploads the build as gzip with no idempotency key, then updates with one', async () => {
 		const d = dashboard(...routes());
 		const ctx = context(d.fetch, WORKER_FILES);
-		expect(await run(ctx, ['sites', 'push', '--yes', '--to', SITE])).toBe(EXIT.OK);
+		expect(await run(ctx, ['deploy', '--yes', '--to', SITE])).toBe(EXIT.OK);
 		expect(calls(d.seen)).toEqual([
 			`GET /api/v1/sites/${SITE}`,
+			`GET ${orgSite()}/remotes`,
 			`GET ${orgSite()}/revisions`,
 			`POST /api/v1/orgs/${ORG}/custom-bundles`,
 			`POST ${orgSite()}/bundle`
 		]);
-		const upload = d.seen[2];
+		const upload = d.seen[3];
 		expect(upload?.headers['content-type']).toBe('application/gzip');
 		expect(upload?.headers['idempotency-key']).toBeUndefined();
 		expect(upload?.query.get('fileName')).toBe('proj.tar.gz');
 		expect(untar(upload?.body as Uint8Array).get('dist/index.js')).toBe('export default {};');
-		const update = d.seen[3];
+		const update = d.seen[4];
 		expect(update?.body).toEqual({ bundleId });
 		expect(update?.headers['idempotency-key']).toMatch(/^drangler-/);
 		expect(ctx.io.text()).toContain(`drangler ops watch ${OP}`);
@@ -551,7 +555,7 @@ describe('sites push to a custom site', () => {
 	it('refuses without --yes before it sends anything', async () => {
 		const d = dashboard(...routes());
 		const ctx = context(d.fetch, WORKER_FILES);
-		expect(await run(ctx, ['sites', 'push', '--to', SITE])).toBe(EXIT.USAGE);
+		expect(await run(ctx, ['deploy', '--to', SITE])).toBe(EXIT.USAGE);
 		expect(d.seen).toHaveLength(0);
 	});
 
@@ -571,7 +575,7 @@ describe('sites push to a custom site', () => {
 		});
 		const d = dashboard(...routes(blocked));
 		const ctx = context(d.fetch, WORKER_FILES);
-		expect(await run(ctx, ['sites', 'push', '--yes', '--to', SITE])).toBe(EXIT.FAILED);
+		expect(await run(ctx, ['deploy', '--yes', '--to', SITE])).toBe(EXIT.FAILED);
 		expect(everything(ctx)).toContain('main-not-built');
 		expect(d.seen.some((s) => s.path.endsWith('/bundle'))).toBe(false);
 	});
@@ -579,6 +583,7 @@ describe('sites push to a custom site', () => {
 	it('shows a plan refusal in plain words', async () => {
 		const d = dashboard(
 			on('GET', `/api/v1/sites/${SITE}`, json(site(SITE, 'edge', { kind: 'custom' }))),
+			on('GET', `${orgSite()}/remotes`, json({ items: [] })),
 			on('GET', `${orgSite()}/revisions`, json({ items: [] })),
 			on(
 				'POST',
@@ -594,7 +599,7 @@ describe('sites push to a custom site', () => {
 			)
 		);
 		const ctx = context(d.fetch, WORKER_FILES);
-		expect(await run(ctx, ['sites', 'push', '--yes', '--to', SITE])).toBe(EXIT.FAILED);
+		expect(await run(ctx, ['deploy', '--yes', '--to', SITE])).toBe(EXIT.FAILED);
 		expect(everything(ctx)).toContain('the plan does not include it');
 	});
 
@@ -604,7 +609,7 @@ describe('sites push to a custom site', () => {
 		const d = dashboard(...routes());
 		const ctx = context(d.fetch);
 		ctx.files = files;
-		expect(await run(ctx, ['sites', 'push', '--yes', '--to', SITE])).toBe(EXIT.USAGE);
+		expect(await run(ctx, ['deploy', '--yes', '--to', SITE])).toBe(EXIT.USAGE);
 		expect(everything(ctx)).toContain('unpacked; the dashboard takes at most 40.00 MiB');
 		expect(d.seen).toHaveLength(0);
 	});
@@ -614,7 +619,7 @@ describe('sites push to a custom site', () => {
 			on('GET', `/api/v1/sites/${SITE}`, json(site(SITE, 'news', { kind: 'drupal' })))
 		);
 		const ctx = context(d.fetch, WORKER_FILES);
-		expect(await run(ctx, ['sites', 'push', '--yes', '--to', SITE])).toBe(EXIT.USAGE);
+		expect(await run(ctx, ['deploy', '--yes', '--to', SITE])).toBe(EXIT.USAGE);
 		expect(everything(ctx)).toContain('is a drupal site, and this is a worker project');
 		expect(d.seen).toHaveLength(1);
 	});
@@ -623,6 +628,7 @@ describe('sites push to a custom site', () => {
 describe('sites push to a Drupal site', () => {
 	const head = [
 		on('GET', `/api/v1/sites/${SITE}`, json(site(SITE, 'news'))),
+		on('GET', `${orgSite()}/remotes`, json({ items: [] })),
 		on('GET', `${orgSite()}/revisions`, json({ items: [] }))
 	];
 	const edit = (statusFor: (pkg: string) => string = () => 'succeeded') =>
@@ -651,6 +657,7 @@ describe('sites push to a Drupal site', () => {
 		);
 		const sent = d.seen.filter((s) => s.path.endsWith('/modify'));
 		expect(sent).toHaveLength(2);
+		// a module goes before a theme, which may depend on it
 		expect(sent[0]?.body).toEqual({
 			files: [
 				{ path: 'modules/custom/alpha/alpha.info.yml', content: 'name: alpha' },
@@ -679,7 +686,10 @@ describe('sites push to a Drupal site', () => {
 	});
 
 	it('takes a single package straight to its operation, and follows it with --wait', async () => {
-		const files = { [`${P}/modules/custom/alpha/a.php`]: '<?php' };
+		const files = {
+			[`${P}/modules/custom/alpha/alpha.info.yml`]: 'name: alpha',
+			[`${P}/modules/custom/alpha/a.php`]: '<?php'
+		};
 		const d = dashboard(...head, edit(), read(OP, 'succeeded'));
 		const ctx = context(d.fetch, files);
 		await run(ctx, ['sites', 'push', '--yes', '--to', SITE]);
@@ -691,9 +701,12 @@ describe('sites push to a Drupal site', () => {
 	});
 
 	it('refuses a package over the limit before sending, saying it cannot be split', async () => {
-		const files = Object.fromEntries(
-			Array.from({ length: 501 }, (_, i) => [`${P}/modules/custom/big/f${i}.php`, 'x'])
-		);
+		const files = {
+			[`${P}/modules/custom/big/big.info.yml`]: 'name: big',
+			...Object.fromEntries(
+				Array.from({ length: 500 }, (_, i) => [`${P}/modules/custom/big/f${i}.php`, 'x'])
+			)
+		};
 		const d = dashboard(...head, edit());
 		const ctx = context(d.fetch, files);
 		expect(await run(ctx, ['sites', 'push', '--yes', '--to', SITE])).toBe(EXIT.USAGE);

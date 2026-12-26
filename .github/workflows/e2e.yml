@@ -44,6 +44,7 @@ jobs:
               - 'src/commands/doctor.ts'
               - 'src/health/**'
               - 'src/migrate/**'
+              - 'bun.lock'
               - 'docker/**'
               - 'tests/e2e/**'
               - '.github/workflows/e2e.yml'

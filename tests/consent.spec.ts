@@ -25,6 +25,10 @@ const GATED = [
 	['domain', 'add', 'www.example.org', ...SITE],
 	['domain', 'remove', 'www.example.org', ...SITE],
 	['modify', 'upload', ...SITE],
+	['push', ...SITE],
+	['sites', 'push', ...SITE],
+	// a dashboard site is live however local --site looks
+	['push', '--to', 'news', ...LOCAL],
 	['modify', 'release', '--tag', 'v1', ...SITE],
 	['modify', 'require', 'drupal/key', ...SITE],
 	['modify', 'enable', 'key', ...SITE],
@@ -102,6 +106,15 @@ describe('a change to something live', () => {
 		await run(ctx, ['site', 'invalidate', ...LOCAL]);
 		expect(asked).toEqual([]);
 		expect(touched()).toBeGreaterThan(0);
+	});
+
+	it('asks nothing to push to a dev site, under either name', async () => {
+		for (const argv of [['push'], ['modify', 'upload']]) {
+			const { ctx, asked } = harness();
+			await run(ctx, [...argv, ...LOCAL]);
+			expect(asked, argv.join(' ')).toEqual([]);
+			expect(ctx.io.stderr.join('\n'), argv.join(' ')).not.toContain('pass --yes');
+		}
 	});
 
 	it('asks nothing to only read', async () => {

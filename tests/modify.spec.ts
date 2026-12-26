@@ -1,3 +1,11 @@
+import { sha256Hex } from '@drupflare/buildsmith/core';
+import {
+	detectProject,
+	packageOf,
+	RECORD_CAP,
+	selectPackageFiles,
+	type PackageFile
+} from '@drupflare/buildsmith/migrate';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -16,26 +24,18 @@ import {
 	runModifyRevisions,
 	runModifyRollback,
 	runModifyStatus,
-	runModifyUpload,
 	type ModifyDiffReport,
 	type ModifyInitReport,
 	type ModifyStatusReport
 } from '../src/commands/modify';
-import { DranglerError, EXIT, FindingError, UsageError } from '../src/errors';
+import { DranglerError, EXIT, FindingError, fromBuildsmith, UsageError } from '../src/errors';
 import type { FetchLike } from '../src/health/probe';
 import { scriptedRunner, type CommandResult } from '../src/host/exec';
 import { memoryFiles, type MemoryFiles } from '../src/host/files';
 import type { CheckReport } from '../src/modify/check';
 import {
-	detectProject,
-	packageOf,
-	RECORD_CAP,
-	selectPackageFiles,
-	type PackageFile
-} from '../src/modify/detect';
-import {
 	packBlobs,
-	sha256,
+	readBlob,
 	uploadPackage,
 	type BlobEntry,
 	type UploadResult
@@ -126,6 +126,7 @@ function fakeSite(over: Partial<SiteState> = {}): { fetch: FetchLike; state: Sit
 		if (url.pathname === '/enable') {
 			return json({ ok: true, module: url.searchParams.get('module') });
 		}
+		if (url.pathname === '/git') return json({ ok: true, remotes: [] });
 		if (url.pathname !== '/modify') return json({ ok: false }, 404);
 
 		const action = url.searchParams.get('action');
@@ -217,7 +218,7 @@ function fakeSite(over: Partial<SiteState> = {}): { fetch: FetchLike; state: Sit
 			// `hashManifest()` in the worker, byte for byte: sorted by path, NUL between the two
 			// fields. It said space here and in `manifestRev()`, so the fake agreed with the code
 			// it was checking and both were wrong against the site that actually stores revisions
-			const rev = await sha256(
+			const rev = sha256Hex(
 				[...files]
 					.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
 					.map((f) => `${f.path}\0${f.hash}`)
@@ -287,6 +288,14 @@ function ctxFor(
 const globalsFor = (ctx: TestContext, over = {}) =>
 	testGlobals({ json: true, ...over }, ctx, { site: ORIGIN, token: TOKEN });
 
+/** `drangler modify upload` through the parser, which is the only way in */
+const upload = (ctx: TestContext, ...flags: string[]) =>
+	run(ctx, ['modify', 'upload', '--site', ORIGIN, '--token', TOKEN, '--yes', ...flags]);
+
+/** an upload a later step depends on */
+const uploaded = async (ctx: TestContext) =>
+	expect(await upload(ctx, '--json'), ctx.io.stderr.join('\n')).toBe(EXIT.OK);
+
 describe('modify init', () => {
 	it('writes the module block to drangler.json and the token to the global config', async () => {
 		const files = memoryFiles(tree());
@@ -325,9 +334,10 @@ describe('modify init', () => {
 
 	it('exits 2 on a directory that matches no shape, naming what it looked for', async () => {
 		const ctx = ctxFor(memoryFiles({ '/work/mantle2/notes.txt': 'x' }));
-		await expect(runModifyInit(ctx, { globals: globalsFor(ctx) })).rejects.toBeInstanceOf(
-			UsageError
+		const failure = await runModifyInit(ctx, { globals: globalsFor(ctx) }).catch(
+			fromBuildsmith
 		);
+		expect(failure).toBeInstanceOf(UsageError);
 	});
 });
 
@@ -336,7 +346,7 @@ describe('modify status', () => {
 		const site = fakeSite();
 		const files = memoryFiles(tree());
 		const uploading = ctxFor(files, site.fetch);
-		await runModifyUpload(uploading, { globals: globalsFor(uploading) });
+		await uploaded(uploading);
 
 		const ctx = ctxFor(files, site.fetch);
 		await runModifyStatus(ctx, { globals: globalsFor(ctx) });
@@ -380,7 +390,7 @@ describe('modify diff', () => {
 		const site = fakeSite();
 		const files = memoryFiles(tree());
 		const uploading = ctxFor(files, site.fetch);
-		await runModifyUpload(uploading, { globals: globalsFor(uploading) });
+		await uploaded(uploading);
 
 		files.writeText(`${DIR}/mantle2.module`, '<?php\n// edited\n');
 		files.writeText(`${DIR}/src/Streak.php`, '<?php\nclass Streak {}\n');
@@ -394,14 +404,16 @@ describe('modify diff', () => {
 		const byPath = new Map(report.changes.map((c) => [c.path, c.kind]));
 		expect(byPath.get(`${MOUNT}/src/Streak.php`)).toBe('added');
 		expect(byPath.get(`${MOUNT}/mantle2.module`)).toBe('modified');
-		expect(byPath.get(`${MOUNT}/mantle2.info.yml`)).toBe('unchanged');
+		// the list is what differs; an untouched file is counted and not listed
+		expect(byPath.has(`${MOUNT}/mantle2.info.yml`)).toBe(false);
+		expect(byPath.size).toBe(2);
 	});
 
 	it('names a path the site holds and the local tree dropped as removed', async () => {
 		const site = fakeSite();
 		const files = memoryFiles(tree());
 		const uploading = ctxFor(files, site.fetch);
-		await runModifyUpload(uploading, { globals: globalsFor(uploading) });
+		await uploaded(uploading);
 
 		const shrunk = memoryFiles({
 			[`${DIR}/.git/HEAD`]: 'ref: refs/heads/master',
@@ -424,10 +436,10 @@ describe('modify diff', () => {
 		const site = fakeSite();
 		const files = memoryFiles(tree());
 		const first = ctxFor(files, site.fetch);
-		await runModifyUpload(first, { globals: globalsFor(first) });
+		await uploaded(first);
 		files.writeText(`${DIR}/mantle2.module`, '<?php\n// v2\n');
 		const second = ctxFor(files, site.fetch);
-		await runModifyUpload(second, { globals: globalsFor(second) });
+		await uploaded(second);
 		// back to the first revision's bytes: the site still holds that blob
 		files.writeText(`${DIR}/mantle2.module`, '<?php\n// v1\n');
 
@@ -446,10 +458,10 @@ describe('modify diff', () => {
 			const site = fakeSite();
 			const files = memoryFiles(tree());
 			const first = ctxFor(files, site.fetch);
-			await runModifyUpload(first, { globals: globalsFor(first) });
+			await uploaded(first);
 			files.writeText(`${DIR}/mantle2.module`, '<?php\n// v2\n');
 			const second = ctxFor(files, site.fetch);
-			await runModifyUpload(second, { globals: globalsFor(second) });
+			await uploaded(second);
 			return { site, files };
 		}
 
@@ -490,7 +502,7 @@ describe('modify diff', () => {
 		const site = fakeSite();
 		const files = memoryFiles(tree());
 		const uploading = ctxFor(files, site.fetch);
-		await runModifyUpload(uploading, { globals: globalsFor(uploading) });
+		await uploaded(uploading);
 
 		const ctx = ctxFor(files, site.fetch);
 		await runModifyDiff(ctx, { globals: globalsFor(ctx) });
@@ -588,7 +600,7 @@ describe('modify upload', () => {
 		const site = fakeSite();
 		const files = memoryFiles(tree());
 		const first = ctxFor(files, site.fetch);
-		await runModifyUpload(first, { globals: globalsFor(first) });
+		await uploaded(first);
 		expect(first.io.json<UploadResult>()).toMatchObject({
 			files: 3,
 			stored: 3,
@@ -598,7 +610,7 @@ describe('modify upload', () => {
 
 		files.writeText(`${DIR}/mantle2.module`, '<?php\n// v2\n');
 		const second = ctxFor(files, site.fetch);
-		await runModifyUpload(second, { globals: globalsFor(second) });
+		await uploaded(second);
 		const report = second.io.json<UploadResult>();
 		expect(report.plan.have).toHaveLength(2);
 		expect(report.plan.want).toHaveLength(1);
@@ -609,10 +621,9 @@ describe('modify upload', () => {
 	it('exits 1 when the commit rolled back, and says the previous revision is still serving', async () => {
 		const site = fakeSite({ refuseCommit: true });
 		const ctx = ctxFor(memoryFiles(tree()), site.fetch);
-		await expect(runModifyUpload(ctx, { globals: globalsFor(ctx) })).rejects.toBeInstanceOf(
-			DranglerError
-		);
-		expect(ctx.io.json<UploadResult>()).toMatchObject({ applied: false, rolledBack: true });
+		expect(await upload(ctx, '--json')).toBe(EXIT.FAILED);
+		// the report is the first document; the error object follows it
+		expect(JSON.parse(ctx.io.stdout[0]!)).toMatchObject({ applied: false, rolledBack: true });
 	});
 
 	it('refuses to upload over a check finding, and exits 3 when --force overrides one', async () => {
@@ -624,23 +635,22 @@ describe('modify upload', () => {
 		const site = fakeSite();
 
 		const refused = ctxFor(inflated, site.fetch);
-		await expect(runModifyUpload(refused, { globals: globalsFor(refused) })).rejects.toThrow(
-			/--force/
-		);
-		expect(site.state.calls).toHaveLength(0);
+		expect(await upload(refused, '--json')).toBe(EXIT.FINDING);
+		expect(refused.io.stderr.join('\n')).toContain('--force');
+		// only the read of where the site takes its code from
+		expect(site.state.calls.map((c) => new URL(c.url).pathname)).toEqual(['/git']);
 
 		const forced = ctxFor(inflated, site.fetch);
-		await expect(
-			runModifyUpload(forced, { force: true, globals: globalsFor(forced) })
-		).rejects.toBeInstanceOf(FindingError);
-		expect(forced.io.json<{ applied: boolean }>().applied).toBe(true);
+		expect(await upload(forced, '--json', '--force')).toBe(EXIT.FINDING);
+		expect(JSON.parse(forced.io.stdout[0]!)).toMatchObject({ applied: true });
 	});
 
 	it('sends nothing under --dry-run and still reports the plan', async () => {
 		const site = fakeSite();
 		const ctx = ctxFor(memoryFiles(tree()), site.fetch);
-		await runModifyUpload(ctx, { globals: globalsFor(ctx, { dryRun: true }) });
+		expect(await upload(ctx, '--json', '--dry-run')).toBe(EXIT.OK);
 		expect(site.state.calls.filter((c) => c.url.includes('action=blobs'))).toHaveLength(0);
+		expect(site.state.calls.filter((c) => c.url.includes('action=commit'))).toHaveLength(0);
 		expect(ctx.io.json<UploadResult>().plan.want).toHaveLength(3);
 	});
 
@@ -649,7 +659,7 @@ describe('modify upload', () => {
 		const ctx = ctxFor(memoryFiles(tree()), site.fetch, {
 			'git log -1 --format=%s': ok('add the streak service\n')
 		});
-		await runModifyUpload(ctx, { globals: globalsFor(ctx) });
+		await uploaded(ctx);
 		const commit = site.state.calls.find((c) => c.url.includes('action=commit'));
 		expect(new URL(commit?.url as string).searchParams.get('label')).toBe(
 			'add the streak service'
@@ -657,18 +667,15 @@ describe('modify upload', () => {
 	});
 
 	it('asks the site to skip the boot check only under --defer-verify', async () => {
-		const sent = async (deferVerify?: boolean) => {
+		const sent = async (...flags: string[]) => {
 			const site = fakeSite();
 			const ctx = ctxFor(memoryFiles(tree()), site.fetch);
-			await runModifyUpload(ctx, {
-				globals: globalsFor(ctx),
-				...(deferVerify === undefined ? {} : { deferVerify })
-			});
+			expect(await upload(ctx, ...flags)).toBe(EXIT.OK);
 			const commit = site.state.calls.find((c) => c.url.includes('action=commit'));
 			return new URL(commit?.url as string).searchParams.get('verify');
 		};
 		expect(await sent()).toBeNull();
-		expect(await sent(true)).toBe('0');
+		expect(await sent('--defer-verify')).toBe('0');
 	});
 });
 
@@ -732,6 +739,19 @@ describe('batching', () => {
 
 	it('returns nothing for nothing', async () => {
 		expect(await batchesOf([])).toEqual([]);
+	});
+
+	it('reads a source file as text and an asset as base64', () => {
+		const files = memoryFiles({ '/x/a.module': '<?php\n' });
+		files.writeBytes('/x/logo.png', Uint8Array.from([0, 255, 128]));
+		const blob = (local: string, asset: boolean) =>
+			readBlob(files, { path: local, local, bytes: 0, hash: 'h', asset } as PackageFile);
+		expect(blob('/x/a.module', false)).toEqual({ hash: 'h', source: '<?php\n' });
+		expect(blob('/x/logo.png', true)).toEqual({
+			hash: 'h',
+			source: 'AP+A',
+			encoding: 'base64'
+		});
 	});
 
 	/** one blob is read ahead of the batch it may close, since its size is only known once it is read */
@@ -858,10 +878,10 @@ describe('revisions, activate, rollback and drop', () => {
 		const site = fakeSite();
 		const files = memoryFiles(tree());
 		const first = ctxFor(files, site.fetch);
-		await runModifyUpload(first, { globals: globalsFor(first) });
+		await uploaded(first);
 		files.writeText(`${DIR}/mantle2.module`, '<?php\n// v2\n');
 		const second = ctxFor(files, site.fetch);
-		await runModifyUpload(second, { globals: globalsFor(second) });
+		await uploaded(second);
 		return { site, files };
 	}
 
@@ -1121,7 +1141,7 @@ describe('the text render', () => {
 		const site = fakeSite();
 		const files = memoryFiles(tree());
 		const uploading = ctxFor(files, site.fetch);
-		await runModifyUpload(uploading, { globals: globalsFor(uploading) });
+		await uploaded(uploading);
 
 		const ctx = ctxFor(files, site.fetch);
 		await runModifyStatus(ctx, { globals: plain(ctx) });
@@ -1139,7 +1159,7 @@ describe('the text render', () => {
 	it('prints the plan, the batches and the changed files an upload landed', async () => {
 		const site = fakeSite();
 		const ctx = ctxFor(memoryFiles(tree()), site.fetch);
-		await runModifyUpload(ctx, { globals: plain(ctx) });
+		expect(await upload(ctx)).toBe(EXIT.OK);
 		expect(ctx.io.text()).toContain('3 files, 3 not on the site, 0 already there');
 		expect(ctx.io.text()).toContain('verify     kernel booted');
 		expect(ctx.io.stderr.join('\n')).toContain('uploading 3 blob(s)');
@@ -1149,7 +1169,7 @@ describe('the text render', () => {
 		const site = fakeSite();
 		const files = memoryFiles(tree());
 		const uploading = ctxFor(files, site.fetch);
-		await runModifyUpload(uploading, { globals: globalsFor(uploading) });
+		await uploaded(uploading);
 
 		const ctx = ctxFor(files, site.fetch);
 		await runModifyDiff(ctx, { globals: plain(ctx) });
@@ -1166,10 +1186,10 @@ describe('the text render', () => {
 		const site = fakeSite();
 		const files = memoryFiles(tree());
 		const first = ctxFor(files, site.fetch);
-		await runModifyUpload(first, { globals: globalsFor(first) });
+		await uploaded(first);
 		files.writeText(`${DIR}/mantle2.module`, '<?php\n// v2\n');
 		const second = ctxFor(files, site.fetch);
-		await runModifyUpload(second, { globals: globalsFor(second) });
+		await uploaded(second);
 
 		const ctx = ctxFor(files, site.fetch);
 		await runModifyDrop(ctx, site.state.revisions[0]?.rev as string, {
@@ -1280,10 +1300,11 @@ describe('resolving the project', () => {
 		const ctx = ctxFor(memoryFiles(tree()), site.fetch);
 		// the blobs are dropped on the floor, so the manifest names nothing the site has
 		site.state.blobs = { add: () => {}, has: () => false } as unknown as Set<string>;
-		await expect(runModifyUpload(ctx, { globals: globalsFor(ctx) })).rejects.toThrow(
-			/does not hold/
+		expect(await upload(ctx, '--json')).toBe(EXIT.FAILED);
+		expect(ctx.io.stderr.join('\n')).toContain('does not hold');
+		expect((JSON.parse(ctx.io.stdout[0]!) as UploadResult).notes.join(' ')).toContain(
+			'does not hold'
 		);
-		expect(ctx.io.json<UploadResult>().notes.join(' ')).toContain('does not hold');
 	});
 });
 

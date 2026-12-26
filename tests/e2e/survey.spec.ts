@@ -1,3 +1,4 @@
+import { buildPlan, type SiteSurvey } from '@drupflare/buildsmith/migrate';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,8 +7,6 @@ import { runPlanCommand, runSurveyCommand } from '../../src/commands/migrate';
 import { defaultContext } from '../../src/context';
 import { nodeFiles } from '../../src/host/files';
 import { bufferIo } from '../../src/io';
-import { buildPlan } from '../../src/migrate/plan';
-import type { SiteSurvey } from '../../src/migrate/survey';
 import { dockerGate, sh } from './helpers/docker';
 import { DRUPAL_ROOT, KEY_PATH, SSH_HOST, SSH_PORT, SSH_USER, stackUp } from './helpers/stack';
 

@@ -35,7 +35,7 @@
 		"test:e2e:clone": "vitest run --project=e2e tests/e2e/workspace-clone.spec.ts",
 		"e2e:up": "bun tests/e2e/stack.ts up",
 		"e2e:down": "bun tests/e2e/stack.ts down",
-		"build:dist": "bun build src/cli.ts --target=node --outdir dist --format=esm --packages=external",
+		"build:dist": "bun build src/cli.ts --target=node --outdir dist --format=esm --external commander --external @napi-rs/keyring",
 		"build:binary": "bun build --compile --minify --outfile dist/drangler src/cli.ts",
 		"prepublishOnly": "bun run build:dist",
 		"prettier": "prettier --write .",
@@ -45,7 +45,8 @@
 		"docs:serve": "typedoc --watch"
 	},
 	"dependencies": {
-		"@drupflare/workforce": "^0.3.1",
+		"@drupflare/buildsmith": "^0.1.0",
+		"@drupflare/workforce": "^0.3.2",
 		"@napi-rs/keyring": "^2.1.0",
 		"commander": "^15.0.0"
 	},
