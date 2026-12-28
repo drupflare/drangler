@@ -1,22 +1,14 @@
 /**
  * Replaces a lost owner token by proving write access to the site's Cloudflare account.
  *
- * The owner token is shown once, at the claim, and the site keeps only its hash. This is the other
- * way to a working token: drangler writes a one-minute, single-use proof into the site's
- * `CONFIG_KV` namespace through wrangler, so only somebody holding KV edit rights on that account
- * can produce it, then presents the proof to the site's public `/recover-token` route, which
- * checks it, deletes it, ROTATES the token and answers with the new one. The previous token stops
- * working at once.
- *
- * A worker that predates rotation answers with the existing token and no `rotated: true`. That
- * field, not the token's value, is how this command tells the two apart.
- *
- * The nonce never leaves this process except in that one request. What reaches KV, and so
- * wrangler's argv, is its sha256, which proves nothing to anyone who reads it.
+ * The owner token is shown once, at the claim, and the site keeps only its hash. The protocol is
+ * `@drupflare/buildsmith/site`; what lives here is what needs this machine: wrangler to write the
+ * proof into the site's `CONFIG_KV` namespace, the token stores, and the refusals a user reads.
  * @module
  */
 
-import { createHash, randomBytes } from 'node:crypto';
+import { BuildsmithError } from '@drupflare/buildsmith/core';
+import { recoverOwnerToken } from '@drupflare/buildsmith/site';
 import { parseWranglerConfig } from '../cloudflare/config';
 import { guardHeaders, type StoredGuard } from '../cloudflare/guard';
 import type { GlobalOptions } from '../config/globals';
@@ -32,20 +24,6 @@ import {
 	type StoreResult
 } from '../owner-token';
 import { numberFlag } from './site';
-
-/** the KV key prefix the worker reads; the worker's `RECOVER_KEY_PREFIX` is the same string */
-export const RECOVER_KEY_PREFIX = 'recover';
-
-/** how long the proof lives; KV refuses a TTL under 60 seconds, so this is the floor */
-export const RECOVER_TTL_S = 60;
-
-/**
- * The most attempts one run makes.
- *
- * The worker refuses a client after 12 failures in 60 seconds, and an attempt before the proof has
- * propagated is a counted failure, so a retry loop must stop well short of that.
- */
-export const MAX_ATTEMPTS = 8;
 
 const BINDING = 'CONFIG_KV';
 
@@ -70,11 +48,6 @@ export interface RecoverTokenReport {
 	/** the KV key written; it carries a hash of the nonce, never the nonce */
 	key: string | null;
 	attempts: number;
-	/**
-	 * Whether the site replaced its token. True only when the reply said so; false for a worker
-	 * that predates rotation; null when no reply was read.
-	 */
-	rotated: boolean | null;
 	ownerToken: string | null;
 	/** where the token was written when --write took it, so the report never carries it */
 	written: string | null;
@@ -85,29 +58,6 @@ export interface RecoverTokenReport {
 	stale: string[];
 	error: string | null;
 	notes: string[];
-}
-
-/** the nonce, as the worker expects it: 32 random bytes in base64url */
-export function mintNonce(): string {
-	return randomBytes(32).toString('base64url');
-}
-
-/** the KV key for a nonce: bound to the host it was minted for, and hashed so KV never holds it */
-export function proofKey(host: string, nonce: string): string {
-	const hash = createHash('sha256').update(nonce).digest('hex');
-	return `${RECOVER_KEY_PREFIX}:${host.toLowerCase()}:${hash}`;
-}
-
-/** how many attempts fit in `waitMs` when attempt n is preceded by a pause of n * `intervalMs` */
-export function attemptsWithin(waitMs: number, intervalMs: number): number {
-	let attempts = 1;
-	let elapsed = 0;
-	while (attempts < MAX_ATTEMPTS) {
-		elapsed += intervalMs * attempts;
-		if (elapsed > waitMs) break;
-		attempts++;
-	}
-	return attempts;
 }
 
 /** Writes the proof, presents it, and prints the token. */
@@ -132,7 +82,6 @@ export async function runRecoverToken(
 		namespace: null,
 		key: null,
 		attempts: 0,
-		rotated: null,
 		ownerToken: null,
 		written: null,
 		stored: 'not requested',
@@ -158,58 +107,41 @@ export async function runRecoverToken(
 		opts.accessGuard === undefined
 			? {}
 			: guardHeaders(JSON.parse(ctx.files.readText(opts.accessGuard)) as StoredGuard);
-	const nonce = mintNonce();
-	const key = proofKey(url.host, nonce);
-	report.key = key;
-	const exp = ctx.now().getTime() + RECOVER_TTL_S * 1000;
-	const put = await ctx.runner.run(
-		'wrangler',
-		[
-			'kv',
-			'key',
-			'put',
-			`--namespace-id=${report.namespace}`,
-			'--remote',
-			`--ttl=${RECOVER_TTL_S}`,
-			key,
-			JSON.stringify({ host: url.host.toLowerCase(), exp })
-		],
-		{ env }
-	);
-	if (put.code !== 0) {
-		const why = firstLine(put.stderr) || firstLine(put.stdout) || `exit ${put.code}`;
-		if (/auth|login|token|permission|forbidden/i.test(why)) {
-			throw new AuthError(
-				`wrangler could not write to the KV namespace: ${why}; the credential needs KV edit rights on the account holding ${origin}`
-			);
-		}
-		throw new DranglerError('wrangler', `wrangler could not write the proof: ${why}`);
-	}
+	const send = ((input: string, init?: RequestInit) => {
+		report.attempts++;
+		return ctx.fetch(input, init);
+	}) as typeof fetch;
 
-	const attempts = attemptsWithin(waitMs, intervalMs);
-	for (let n = 0; n < attempts; n++) {
-		if (n > 0) await pause(intervalMs * n);
-		report.attempts = n + 1;
-		let reply: ProofReply;
-		try {
-			reply = await present(ctx, globals, `${origin}/recover-token`, nonce, headers);
-		} catch (e) {
-			if (!(e instanceof ProbeError)) throw e;
+	try {
+		report.ownerToken = await recoverOwnerToken(
+			{ origin, fetch: send, headers, timeoutMs: globals.timeoutMs },
+			{
+				writeProof: async (key, value, ttlSeconds) => {
+					report.key = key;
+					await writeProof(ctx, env, origin, [
+						`--namespace-id=${report.namespace}`,
+						'--remote',
+						`--ttl=${ttlSeconds}`,
+						key,
+						value
+					]);
+				},
+				waitMs,
+				intervalMs,
+				sleep: pause,
+				now: () => ctx.now().getTime()
+			}
+		);
+	} catch (e) {
+		if (!(e instanceof BuildsmithError)) throw e;
+		if (typeof e.detail?.['status'] === 'number') throw refusal(origin, e);
+		if (e.cause !== undefined) {
+			const why = e.cause instanceof Error ? e.cause.message : String(e.cause);
 			throw new ProbeError(
-				`${e.message}; if the site received the proof it already rotated the owner token, so run the command again`,
+				`${origin}/recover-token: ${why}; if the site received the proof it already rotated the owner token, so run the command again`,
 				`drangler recover-token ${origin}`
 			);
 		}
-		if (reply.status === 200 && typeof reply.body['ownerToken'] === 'string') {
-			report.ownerToken = reply.body['ownerToken'];
-			report.rotated = reply.body['rotated'] === true;
-			break;
-		}
-		if (reply.status === 404 && reply.body['reason'] === 'unknown') continue;
-		throw refusal(origin, reply);
-	}
-
-	if (report.ownerToken === null) {
 		report.error = `the proof did not reach ${origin} in ${report.attempts} attempts`;
 		emit(ctx.io, globals.json, report, () => render(report));
 		throw new DranglerError('recover-token', report.error, {
@@ -218,28 +150,23 @@ export async function runRecoverToken(
 		});
 	}
 
+	const token = report.ownerToken!;
 	if (opts.store === true) {
-		report.stored = await storeOwnerToken(ctx, origin, report.ownerToken);
-		report.storedConfig = replaceConfigToken(ctx, origin, report.ownerToken);
+		report.stored = await storeOwnerToken(ctx, origin, token);
+		report.storedConfig = replaceConfigToken(ctx, origin, token);
 	}
-	if (report.rotated === true) {
-		report.stale = await otherTokenHolders(
-			ctx,
-			origin,
-			report.ownerToken,
-			globals.config.token.origin === 'flag'
-		);
+	report.stale = await otherTokenHolders(
+		ctx,
+		origin,
+		token,
+		globals.config.token.origin === 'flag'
+	);
+	report.notes.push(
+		'the owner token was rotated: the previous one no longer works, for this machine and for anything else that holds it'
+	);
+	if (report.stale.length > 0) {
 		report.notes.push(
-			'the owner token was rotated: the previous one no longer works, for this machine and for anything else that holds it'
-		);
-		if (report.stale.length > 0) {
-			report.notes.push(
-				`still holding the old token: ${report.stale.join(', ')}; replace it${opts.store === true ? '' : ' (--store replaces the keychain and the global config)'}`
-			);
-		}
-	} else {
-		report.notes.push(
-			'this site did not rotate the token: the worker predates rotation and returned the existing one, so everything that held it still works. Run `drangler update`, then this command again to rotate'
+			`still holding the old token: ${report.stale.join(', ')}; replace it${opts.store === true ? '' : ' (--store replaces the keychain and the global config)'}`
 		);
 	}
 	if (opts.write !== undefined) {
@@ -260,52 +187,39 @@ function firstLine(text: string): string {
 	return (text.split('\n').find((l) => l.trim() !== '') ?? '').trim();
 }
 
-interface ProofReply {
-	status: number;
-	body: Record<string, unknown>;
-	retryAfter: string | null;
-}
-
-async function present(
+/** wrangler is the write access being proved */
+async function writeProof(
 	ctx: Context,
-	globals: GlobalOptions,
-	url: string,
-	nonce: string,
-	extra: Record<string, string> = {}
-): Promise<ProofReply> {
-	let response: Response;
-	try {
-		response = await ctx.fetch(url, {
-			method: 'POST',
-			headers: { 'content-type': 'application/json', ...extra },
-			body: JSON.stringify({ nonce }),
-			signal: AbortSignal.timeout(globals.timeoutMs)
-		});
-	} catch (e) {
-		throw new ProbeError(`${url}: ${e instanceof Error ? e.message : String(e)}`);
+	env: NodeJS.ProcessEnv,
+	origin: string,
+	args: string[]
+): Promise<void> {
+	const put = await ctx.runner.run('wrangler', ['kv', 'key', 'put', ...args], { env });
+	if (put.code === 0) return;
+	const why = firstLine(put.stderr) || firstLine(put.stdout) || `exit ${put.code}`;
+	if (/auth|login|token|permission|forbidden/i.test(why)) {
+		throw new AuthError(
+			`wrangler could not write to the KV namespace: ${why}; the credential needs KV edit rights on the account holding ${origin}`
+		);
 	}
-	const text = await response.text();
-	let body: Record<string, unknown> = {};
-	try {
-		const parsed = JSON.parse(text) as unknown;
-		if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-			body = parsed as Record<string, unknown>;
-		}
-	} catch {
-		body = {};
-	}
-	return { status: response.status, body, retryAfter: response.headers.get('retry-after') };
+	throw new DranglerError('wrangler', `wrangler could not write the proof: ${why}`);
 }
 
 /** every status that ends the run, each with the command that fixes it where there is one */
-function refusal(origin: string, reply: ProofReply): DranglerError {
-	const said = typeof reply.body['error'] === 'string' ? reply.body['error'] : null;
-	switch (reply.status) {
+function refusal(origin: string, error: BuildsmithError): DranglerError {
+	const { status, retryAfter } = error.detail as { status: number; retryAfter: string | null };
+	if (status >= 300 && status < 400) {
+		return new DranglerError(
+			'recover-token',
+			`${origin} redirected /recover-token (HTTP ${status}) and the proof is not sent on; use the address it redirects to, or pass --access-guard when Access is in front`
+		);
+	}
+	switch (status) {
 		case 429:
 			return new DranglerError(
 				'recover-token',
 				`${origin} has refused this address after too many failed attempts` +
-					(reply.retryAfter === null ? '' : `; try again in ${reply.retryAfter} seconds`),
+					(retryAfter === null ? '' : `; try again in ${retryAfter} seconds`),
 				{ retryable: true }
 			);
 		case 409:
@@ -333,12 +247,12 @@ function refusal(origin: string, reply: ProofReply): DranglerError {
 		case 400:
 			return new DranglerError(
 				'recover-token',
-				`${origin} refused the request: ${said ?? 'malformed'}`
+				`${origin} refused the request: ${error.message.split('answered 400: ')[1] ?? 'malformed'}`
 			);
 		default:
 			return new DranglerError(
 				'recover-token',
-				`${origin} does not answer /recover-token (HTTP ${reply.status}); it predates the route, so update it first`,
+				`${origin} does not answer /recover-token (HTTP ${status}); it predates the route, so update it first`,
 				{ next: `drangler update` }
 			);
 	}
@@ -402,9 +316,6 @@ function render(report: RecoverTokenReport): string[] {
 		['kv namespace', report.namespace ?? 'unresolved'],
 		['attempts', String(report.attempts)]
 	];
-	if (report.rotated !== null) {
-		rows.push(['rotated', report.rotated ? 'yes; the previous token no longer works' : 'no']);
-	}
 	if (report.ownerToken !== null) rows.push(['owner token', report.ownerToken]);
 	if (report.written !== null) rows.push(['owner token', `written to ${report.written}`]);
 	rows.push([
