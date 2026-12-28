@@ -124,11 +124,15 @@ export async function ownerCall(
 		throw new ProbeError(`${url}: ${e instanceof Error ? e.message : String(e)}`);
 	}
 	if (response.status === 401 || response.status === 403) {
-		throw new UsageError(
-			`${owner.origin} refused the owner token on ${path}; it may be stale, since \`drangler recover-token\` rotates the token and the old one stops working. Pass the current one with --token, or run \`drangler recover-token ${owner.origin} --store\``
-		);
+		throw refusedToken(owner.origin, path);
 	}
 	return { status: response.status, body: await readJsonBody(response) };
+}
+
+export function refusedToken(origin: string, path: string): UsageError {
+	return new UsageError(
+		`${origin} refused the owner token on ${path}; it may be stale, since \`drangler recover-token\` rotates the token and the old one stops working. Pass the current one with --token, or run \`drangler recover-token ${origin} --store\``
+	);
 }
 
 /** a route that answered with something other than JSON still has to report what it said */

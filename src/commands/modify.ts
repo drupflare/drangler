@@ -26,6 +26,7 @@ import { refuseGitSource, refusePartial, siteRemotes } from '../modify/source';
 import {
 	applyReply,
 	declare,
+	enableModules,
 	shortRev,
 	uploadPackage,
 	type DeclaredFile,
@@ -966,7 +967,6 @@ export async function requirePackages(
 			continue;
 		}
 		if (opts.dryRun === true) continue;
-
 		const installed = await ownerCall(ctx, owner, '/install', {
 			method: 'POST',
 			params: {
@@ -978,14 +978,16 @@ export async function requirePackages(
 			}
 		});
 		row.installed = installed.body['ok'] !== false && installed.status < 400;
-		if (!row.installed) {
-			row.error = replyError(installed, 'the site refused the install');
-			continue;
-		}
-		if (opts.enable === true) {
-			const enabled = await enableModule(ctx, owner, moduleNameOf(name));
-			row.enabled = enabled.ok;
-			if (!enabled.ok) row.error = enabled.error;
+		if (!row.installed) row.error = replyError(installed, 'the site refused the install');
+	}
+	const landed = results.filter((row) => row.installed);
+	if (opts.enable === true && landed.length > 0) {
+		const names = landed.map((row) => moduleNameOf(row.name));
+		const refused = await enableModules(ctx, owner, names);
+		for (const row of landed) {
+			const reason = refused.get(moduleNameOf(row.name));
+			row.enabled = reason === undefined;
+			if (reason !== undefined) row.error = reason;
 		}
 	}
 	return results;
@@ -1011,19 +1013,6 @@ export function moduleNameOf(name: string): string {
 	return name.includes('/') ? (name.split('/').pop() as string) : name;
 }
 
-async function enableModule(
-	ctx: Context,
-	owner: OwnerTarget,
-	module: string
-): Promise<{ ok: boolean; error: string | null }> {
-	const reply = await ownerCall(ctx, owner, '/enable', {
-		method: 'POST',
-		params: { module }
-	});
-	const ok = reply.status < 400 && reply.body['ok'] !== false;
-	return { ok, error: ok ? null : replyError(reply, 'the site refused the enable') };
-}
-
 /** Turns modules on, after `/install` or `modify upload` has landed their files. */
 export async function runModifyEnable(
 	ctx: Context,
@@ -1032,16 +1021,14 @@ export async function runModifyEnable(
 ): Promise<void> {
 	if (names.length === 0) throw new UsageError('name at least one module to enable');
 	const owner = ownerTarget(opts.globals);
-	const results: { module: string; enabled: boolean; error: string | null }[] = [];
-	for (const name of names) {
-		const module = moduleNameOf(name);
-		if (opts.globals.dryRun) {
-			results.push({ module, enabled: false, error: null });
-			continue;
-		}
-		const outcome = await enableModule(ctx, owner, module);
-		results.push({ module, enabled: outcome.ok, error: outcome.error });
-	}
+	const modules = names.map(moduleNameOf);
+	const dry = opts.globals.dryRun;
+	const refused = dry ? new Map<string, string>() : await enableModules(ctx, owner, modules);
+	const results = modules.map((module) => ({
+		module,
+		enabled: !dry && !refused.has(module),
+		error: refused.get(module) ?? null
+	}));
 	emit(ctx.io, opts.globals.json, { modules: results }, () =>
 		table(
 			['module', 'enabled', 'error'],
@@ -1070,6 +1057,29 @@ export interface ModifyReleaseOptions extends ModifyOptions {
  * The only `modify` subcommand that needs git.
  */
 export async function runModifyRelease(ctx: Context, opts: ModifyReleaseOptions): Promise<void> {
+	const { tag, sha } = await releaseCommit(ctx, opts);
+
+	const { pkg, selection } = await resolveProject(ctx, opts);
+	refusePartial(pkg.name, selection.refused);
+	const owner = ownerTarget(opts.globals);
+	refuseGitSource(await siteRemotes(ctx, owner));
+	const result = await uploadPackage(ctx, owner, pkg, selection, {
+		label: opts.message ?? tag,
+		origin: sha,
+		...(opts.globals.dryRun ? { dryRun: true } : {})
+	});
+	emit(ctx.io, opts.globals.json, { tag, sha, ...result }, () => [
+		...kv([['tag', `${tag} (${sha.slice(0, 8)})`]]),
+		...renderUpload(result, opts.message ?? tag)
+	]);
+	if (result.error !== null) throw new DranglerError('modify', result.error);
+}
+
+/** refuses a tree that is not the tag being released, and says which commit the tag names */
+export async function releaseCommit(
+	ctx: Context,
+	opts: ModifyReleaseOptions
+): Promise<{ tag: string; sha: string; dir: string }> {
 	const tag = opts.tag;
 	if (tag === undefined || tag === '')
 		throw new UsageError('--tag names the tag to release from');
@@ -1101,21 +1111,7 @@ export async function runModifyRelease(ctx: Context, opts: ModifyReleaseOptions)
 				`run \`git checkout ${tag}\` so the tree on disk is the tree being released`
 		);
 	}
-
-	const { pkg, selection } = await resolveProject(ctx, opts);
-	refusePartial(pkg.name, selection.refused);
-	const owner = ownerTarget(opts.globals);
-	refuseGitSource(await siteRemotes(ctx, owner));
-	const result = await uploadPackage(ctx, owner, pkg, selection, {
-		label: opts.message ?? tag,
-		origin: tagged.stdout.trim(),
-		...(opts.globals.dryRun ? { dryRun: true } : {})
-	});
-	emit(ctx.io, opts.globals.json, { tag, sha: tagged.stdout.trim(), ...result }, () => [
-		...kv([['tag', `${tag} (${tagged.stdout.trim().slice(0, 8)})`]]),
-		...renderUpload(result, opts.message ?? tag)
-	]);
-	if (result.error !== null) throw new DranglerError('modify', result.error);
+	return { tag, sha: tagged.stdout.trim(), dir: project.dir };
 }
 
 /** the subject of the commit on disk, when there is one; the default revision label */

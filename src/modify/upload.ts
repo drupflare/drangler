@@ -1,3 +1,4 @@
+import { BuildsmithError } from '@drupflare/buildsmith/core';
 import {
 	encodeAsset,
 	MAX_BODY_BYTES,
@@ -5,10 +6,16 @@ import {
 	type PackageFile,
 	type PackageSelection
 } from '@drupflare/buildsmith/migrate';
+import {
+	deliverPackages,
+	type DeliverOptions,
+	type DeliverResult,
+	type SiteTarget
+} from '@drupflare/buildsmith/site';
 import type { Context } from '../context';
-import { DranglerError } from '../errors';
+import { DranglerError, ProbeError, UsageError } from '../errors';
 import type { FileHost } from '../host/files';
-import { ownerCall, replyError, type OwnerReply, type OwnerTarget } from '../owner';
+import { refusedToken, replyError, type OwnerReply, type OwnerTarget } from '../owner';
 
 /** one file's bytes, under the hash the site will re-compute before it stores them */
 export interface BlobEntry {
@@ -104,8 +111,6 @@ export interface UploadOptions {
 	/** a local path, a git sha or a tag; recorded on the revision */
 	origin: string;
 	dryRun?: boolean;
-	/** how many blobs may go in one request, for a spec that wants two batches out of four files */
-	maxBodyBytes?: number;
 	/** what the site registers with the class loader when the commit lands, for vendor packages */
 	autoload?: readonly AutoloadDeclaration[];
 	/** `false` asks the site to skip the boot check on this commit; the caller verifies once after its batch */
@@ -120,11 +125,61 @@ export interface AutoloadDeclaration {
 	autoload: Record<string, unknown>;
 }
 
+/** the site as buildsmith reaches it; `?site=` rides on every call when one was named */
+function deliveryTarget(ctx: Context, owner: OwnerTarget): SiteTarget {
+	return {
+		origin: owner.origin,
+		timeoutMs: owner.timeoutMs,
+		...(owner.headers === undefined ? {} : { headers: owner.headers }),
+		fetch: ((input: string, init?: RequestInit) => {
+			const url = new URL(input);
+			if (owner.site !== null && owner.site !== '') {
+				url.searchParams.set('site', owner.site);
+			}
+			return ctx.fetch(url.toString(), init);
+		}) as typeof fetch
+	};
+}
+
+async function deliver(
+	ctx: Context,
+	owner: OwnerTarget,
+	path: string,
+	options: DeliverOptions
+): Promise<DeliverResult> {
+	try {
+		return await deliverPackages(deliveryTarget(ctx, owner), owner.token, {
+			...options,
+			onEvent: (event) => {
+				if (event.files !== undefined) ctx.io.err(event.message);
+			}
+		});
+	} catch (error) {
+		if (!(error instanceof BuildsmithError)) throw error;
+		if (error.code === 'AuthRequired') throw refusedToken(owner.origin, path);
+		if (error.code === 'NetworkFailure') throw new ProbeError(error.message);
+		throw new UsageError(error.message, error.remedy ?? null);
+	}
+}
+
+/** turns modules on in groups and waits while the site is busy; the reason for each one refused */
+export async function enableModules(
+	ctx: Context,
+	owner: OwnerTarget,
+	modules: readonly string[]
+): Promise<Map<string, string>> {
+	const done = await deliver(ctx, owner, '/enable', {
+		packages: [],
+		read: async () => new Uint8Array(),
+		label: '',
+		origin: '',
+		enable: modules
+	});
+	return new Map(done.failed.map((one) => [one.name, one.reason]));
+}
+
 /**
- * Declare, send what the site is missing, commit.
- *
- * The negotiation is the whole reason an upload is not the entire module every time: a one-file
- * edit sends one file, and the plan step costs one DO request and writes nothing.
+ * Declare, send what the site is missing, commit; the steps are buildsmith's `deliverPackages`.
  *
  * `commit` applies immediately. The route has no store-without-activating mode, so there is no
  * `--no-activate` here either; `activate` against an earlier revision is how a live tree goes back.
@@ -161,67 +216,48 @@ export async function uploadPackage(
 		);
 	}
 
-	const planned = await ownerCall(ctx, owner, '/modify', {
-		method: 'POST',
-		params: { action: 'plan', package: pkg.name },
-		body: { files: declared }
-	});
-	if (planned.status >= 400) {
-		result.error = replyError(planned, 'the site refused the plan');
-		return result;
-	}
-	result.plan = readPlan(planned);
-
-	const wanted = new Set(result.plan.want);
-	const outgoing = selection.files.filter((file) => wanted.has(file.hash));
-	const read = (file: PackageFile) => readBlob(ctx.files, file);
-
-	if (opts.dryRun === true) {
-		for await (const _batch of packBlobs(outgoing, read, opts.maxBodyBytes)) result.batches++;
-		result.notes.push('dry run: the plan was read and no bytes were sent');
-		return result;
-	}
-
-	for await (const batch of packBlobs(outgoing, read, opts.maxBodyBytes)) {
-		result.batches++;
-		ctx.io.err(`uploading ${batch.length} blob(s)`);
-		const sent = await ownerCall(ctx, owner, '/modify', {
-			method: 'POST',
-			params: { action: 'blobs', package: pkg.name },
-			body: { blobs: batch }
-		});
-		if (sent.status >= 400) {
-			result.error = replyError(sent, 'the site refused a blob');
-			const rejected = sent.body['rejected'];
-			if (Array.isArray(rejected) && rejected.length > 0) {
-				result.notes.push(
-					`${rejected.length} blob(s) did not hash to the name they were sent under`
-				);
+	const local = new Map(selection.files.map((file) => [file.path, file]));
+	// the bytes the selection hashed: an asset's own, and a source's text as utf-8
+	const read = (path: string): Uint8Array => {
+		const file = local.get(path)!;
+		return file.asset
+			? ctx.files.readBytes(file.local)
+			: new TextEncoder().encode(ctx.files.readText(file.local));
+	};
+	const dry = opts.dryRun === true;
+	const delivered = await deliver(ctx, owner, '/modify', {
+		packages: [
+			{
+				modifyName: pkg.name,
+				mount: pkg.mount,
+				files: declared,
+				...(opts.autoload === undefined ? {} : { autoload: opts.autoload })
 			}
-			return result;
-		}
-		result.stored += Number(sent.body['stored'] ?? 0);
-		result.skipped += Number(sent.body['skipped'] ?? 0);
-		result.bytes += Number(sent.body['bytes'] ?? 0);
-	}
-
-	const committed = await ownerCall(ctx, owner, '/modify', {
-		method: 'POST',
-		params: {
-			action: 'commit',
-			package: pkg.name,
-			label: opts.label,
-			origin: opts.origin,
-			...(opts.verify === false ? { verify: '0' } : {})
-		},
-		body: {
-			files: declared.map((file) => ({ path: file.path, hash: file.hash })),
-			...(opts.autoload === undefined || opts.autoload.length === 0
-				? {}
-				: { autoload: opts.autoload })
-		}
+		],
+		read: async (_pkg, file) => read(file.path),
+		label: opts.label,
+		origin: opts.origin,
+		verify: opts.verify === false ? 'none' : 'each',
+		stopOnFailure: true,
+		// committing around a file the site cannot take would remove it from the site
+		partial: 'refuse',
+		dryRun: dry
 	});
-	applyReply(result, committed);
+	const sent = delivered.packages[0]!;
+
+	const { batches, stored, skipped, bytes, rev, applied, rolledBack, counts, changes } = sent;
+	Object.assign(result, { batches, stored, skipped, bytes, rev, applied, rolledBack });
+	Object.assign(result, { counts, changes, error: sent.error ?? null });
+	if (sent.plan !== null) result.plan = sent.plan;
+	if (sent.rejected.length > 0) {
+		result.notes.push(
+			`${sent.rejected.length} blob(s) did not hash to the name they were sent under`
+		);
+	}
+	noteRefusal(result, sent.conflicts, sent.missing);
+	if (dry && sent.error === undefined) {
+		result.notes.push('dry run: the plan was read and no bytes were sent');
+	}
 	return result;
 }
 
@@ -230,22 +266,22 @@ export async function declare(selection: PackageSelection): Promise<DeclaredFile
 	return selection.files.map((file) => ({ path: file.path, hash: file.hash, bytes: file.bytes }));
 }
 
-function readPlan(reply: OwnerReply): UploadPlan {
-	return {
-		have: asStrings(reply.body['have']),
-		want: asStrings(reply.body['want']),
-		wantBytes: Number(reply.body['wantBytes'] ?? 0),
-		counts: (reply.body['counts'] as Record<string, number> | undefined) ?? {},
-		rowsWritten: Number(reply.body['rowsWritten'] ?? 0)
-	};
-}
-
-function asStrings(value: unknown): string[] {
-	return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+/** what a refused commit named */
+function noteRefusal(result: UploadResult, conflicts: unknown, missing: unknown): void {
+	if (Array.isArray(conflicts) && conflicts.length > 0) {
+		result.notes.push(
+			`${conflicts.length} path(s) belong to another package on this site: ${conflicts
+				.map((c) => JSON.stringify(c))
+				.join(', ')}`
+		);
+	}
+	if (Array.isArray(missing) && missing.length > 0) {
+		result.notes.push(`${missing.length} file(s) name a blob this site does not hold`);
+	}
 }
 
 /**
- * Reads what a `commit` or an `activate` did.
+ * Reads what an `activate` did.
  *
  * A rolled-back commit is a FAILURE to complete rather than a finding: the kernel refused to boot
  * against the new tree, the site put back what it had, and nothing the caller asked for happened.
@@ -260,18 +296,7 @@ export function applyReply(result: UploadResult, reply: OwnerReply): void {
 		: [];
 	if (reply.body['ok'] === true) return;
 	result.error = replyError(reply, 'the site refused the commit');
-	const conflicts = reply.body['conflicts'];
-	if (Array.isArray(conflicts) && conflicts.length > 0) {
-		result.notes.push(
-			`${conflicts.length} path(s) belong to another package on this site: ${conflicts
-				.map((c) => JSON.stringify(c))
-				.join(', ')}`
-		);
-	}
-	const missing = reply.body['missing'];
-	if (Array.isArray(missing) && missing.length > 0) {
-		result.notes.push(`${missing.length} file(s) name a blob this site does not hold`);
-	}
+	noteRefusal(result, reply.body['conflicts'], reply.body['missing']);
 }
 
 /** the short form a person reads and types back at `modify activate` */
