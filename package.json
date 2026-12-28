@@ -60,7 +60,7 @@
 		"marked-gfm-heading-id": "^4.1.4",
 		"prettier": "^3.9.6",
 		"prettier-plugin-organize-imports": "^4.3.0",
-		"prettier-plugin-sh": "^0.20.0",
+		"prettier-plugin-sh": "^0.21.0",
 		"shiki": "^4.4.3",
 		"typedoc": "^0.28.20",
 		"typescript": "^5.9.3",
