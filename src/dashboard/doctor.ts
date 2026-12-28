@@ -9,7 +9,7 @@ import {
 	resolveCredential,
 	type ResolvedCredential
 } from './credentials';
-import { DashboardError } from './errors';
+import { DashboardError, isForbidden } from './errors';
 
 export interface DashboardCheck {
 	origin: string;
@@ -92,6 +92,8 @@ export async function checkDashboard(
 		return { ...check, reachable: true, contract: 'accepted' };
 	} catch (e) {
 		if (!(e instanceof DashboardError)) throw e;
+		// the key was taken; reading the account is one permission it may not hold
+		if (isForbidden(e)) return { ...check, reachable: true, contract: 'accepted' };
 		if (e.code === 'dashboard-transport') {
 			return {
 				...check,

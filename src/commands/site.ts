@@ -1,3 +1,5 @@
+import { BuildsmithError } from '@drupflare/buildsmith/core';
+import { resetAdminPassword, type AdminPassword } from '@drupflare/buildsmith/site';
 import { isAbsolute, resolve } from 'node:path';
 import { globalConfigPath, type DranglerConfig } from '../config/file';
 import type { GlobalOptions } from '../config/globals';
@@ -749,4 +751,43 @@ export function numberFlag(
 		throw new UsageError(`${flag} must be a number of milliseconds, not \`${String(value)}\``);
 	}
 	return n;
+}
+
+/** Sets a new administrator password on a site reached with its owner token, and prints it once. */
+export async function runSiteAdminPassword(
+	ctx: Context,
+	target: string | undefined,
+	opts: { globals: GlobalOptions }
+): Promise<void> {
+	const owner = ownerTarget(opts.globals, target);
+	if (opts.globals.dryRun) {
+		const report = { site: owner.origin, notes: ['dry run: nothing was sent'] };
+		emit(ctx.io, opts.globals.json, report, () => report.notes);
+		return;
+	}
+	const send = ((input: string, init?: RequestInit) => {
+		const url = new URL(input);
+		if (owner.site !== null) url.searchParams.set('site', owner.site);
+		return ctx.fetch(url.toString(), init);
+	}) as typeof fetch;
+
+	let admin: AdminPassword;
+	try {
+		admin = await resetAdminPassword(
+			{ origin: owner.origin, fetch: send, timeoutMs: owner.timeoutMs },
+			owner.token
+		);
+	} catch (e) {
+		if (!(e instanceof BuildsmithError)) throw e;
+		throw new DranglerError('admin-password', e.message);
+	}
+	const report = { site: owner.origin, username: admin.name, password: admin.password };
+	emit(ctx.io, opts.globals.json, report, () => [
+		...kv([
+			['username', report.username],
+			['password', report.password]
+		]),
+		'',
+		'This is shown once and stored nowhere.'
+	]);
 }

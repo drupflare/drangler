@@ -9,6 +9,7 @@ import {
 import { join, resolve } from 'node:path';
 import { readDashboardLink, readModule } from '../config/file';
 import type { Context } from '../context';
+import { locate } from '../dashboard/place';
 import { DranglerError, FindingError, UsageError } from '../errors';
 import { emit } from '../format';
 import { checkPackage, type CheckReport } from '../modify/check';
@@ -186,7 +187,10 @@ export async function runPush(
 	const configured = readModule(opts.globals.config).package ?? undefined;
 	const one = opts.package ?? configured;
 	const plan = await planPush(ctx, dir, opts.only ?? (one === undefined ? undefined : [one]));
-	await (dashboardBound(opts.globals, opts.to)
-		? runDashboardPush(ctx, plan, opts)
+	// looked up only once the folder is known to be something push sends
+	const bound = dashboardBound(opts.globals, opts.to);
+	const listed = bound ? null : await locate(ctx, opts.globals);
+	await (bound || listed !== null
+		? runDashboardPush(ctx, plan, listed === null ? opts : { ...opts, to: listed.site.id })
 		: pushToSite(ctx, plan, opts));
 }

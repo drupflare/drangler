@@ -15,9 +15,10 @@ import {
 	type ResolvedCredential,
 	type StoredCredential
 } from '../dashboard/credentials';
-import { DashboardError } from '../dashboard/errors';
+import { DashboardError, isForbidden } from '../dashboard/errors';
 import {
 	authorizeUrl,
+	CODE_PATTERN,
 	DEFAULT_SCOPES,
 	deviceName,
 	discover,
@@ -29,7 +30,8 @@ import {
 	readCallback,
 	redirectUri,
 	revocationFallback,
-	revokeToken
+	revokeToken,
+	type OAuthMetadata
 } from '../dashboard/oauth';
 import { listOrganizations, makeClient } from '../dashboard/session';
 import { rec, str, strOrNull } from '../dashboard/shape';
@@ -42,6 +44,10 @@ export interface LoginOptions {
 	apiKey?: string | undefined;
 	/** false for `--no-browser` */
 	browser?: boolean | undefined;
+	/** `--code`: paste a code back instead of catching a redirect */
+	code?: boolean | undefined;
+	/** `--read`: ask only to read */
+	read?: boolean | undefined;
 	scope?: string[] | undefined;
 	org?: string | undefined;
 	hostname?: string;
@@ -91,8 +97,8 @@ async function openBrowser(ctx: Context, platform: NodeJS.Platform, url: string)
  * Signs in to the dashboard and keeps the key it hands back.
  *
  * With an API key (`--api-key` or `DRUPFLARE_API_KEY`) it checks the key with `GET /api/v1/me` and
- * stores it. Without one it runs the browser flow: authorization code with PKCE S256 and a redirect
- * to a one-shot server on 127.0.0.1.
+ * stores it. Without one it runs authorization code with PKCE S256: the redirect goes to a one-shot
+ * server on 127.0.0.1, or with `--code` to a dashboard page whose code is pasted back here.
  */
 export async function runLogin(ctx: Context, opts: LoginOptions): Promise<void> {
 	const { globals } = opts;
@@ -100,6 +106,16 @@ export async function runLogin(ctx: Context, opts: LoginOptions): Promise<void> 
 	const pasted = [opts.apiKey, ctx.env.DRUPFLARE_API_KEY].find(
 		(value) => value !== undefined && value.trim() !== ''
 	);
+	if (pasted !== undefined && (opts.read === true || opts.code === true)) {
+		throw new UsageError(
+			`${opts.read === true ? '--read' : '--code'} is for a sign-in; a key given with --api-key or DRUPFLARE_API_KEY already has its permissions`
+		);
+	}
+	if (pasted === undefined && opts.code !== true && (ctx.env.CI ?? '') !== '') {
+		throw new UsageError(
+			'CI has no browser to sign in with; set DRUPFLARE_API_KEY, or pass --api-key'
+		);
+	}
 	const report =
 		pasted === undefined
 			? await loginWithBrowser(ctx, origin, opts)
@@ -127,11 +143,20 @@ async function loginWithKey(
 		origin
 	};
 	const client = makeClient(ctx, credential, opts.globals.timeoutMs);
-	str(rec(await client.get('/api/v1/me'), 'me')['id'], 'me.id');
+	// a 401 throws here; a 403 means the key was accepted and may not read the account
+	await client.get('/api/v1/me').then(
+		(body) => str(rec(body, 'me')['id'], 'me.id'),
+		(e: unknown) => {
+			if (!isForbidden(e)) throw e;
+		}
+	);
 
 	let organization = opts.org?.trim() || null;
 	if (organization === null) {
-		const orgs = await listOrganizations(client);
+		const orgs = await listOrganizations(client).catch((e: unknown) => {
+			if (!isForbidden(e)) throw e;
+			return [];
+		});
 		if (orgs.length === 1 && orgs[0] !== undefined) organization = orgs[0].id;
 	}
 	const stored: StoredCredential = {
@@ -158,29 +183,53 @@ async function loginWithBrowser(
 	opts: LoginOptions
 ): Promise<LoginReport> {
 	const { globals } = opts;
-	if (opts.browser === false && globals.quiet) {
+	if ((opts.browser === false || opts.code === true) && globals.quiet) {
 		throw new UsageError(
-			'--no-browser prints the sign-in URL on stderr, which --quiet suppresses'
+			`${opts.code === true ? '--code' : '--no-browser'} prints the sign-in URL on stderr, which --quiet suppresses`
 		);
 	}
-	const scopes = parseScopes(opts.scope);
-	const wanted = scopes.length === 0 ? [...DEFAULT_SCOPES] : scopes;
 	const name = deviceName(opts.hostname ?? osHostname());
-
 	const meta = await discover(accessCtx(ctx, origin), origin, globals.timeoutMs);
 	const { verifier, challenge } = pkcePair();
 	const state = newState();
-	const listener = await ctx.loopback.listen();
-	try {
-		const redirect = redirectUri(listener.port);
-		const url = authorizeUrl(meta, {
+	const authorize = (redirect: string) =>
+		authorizeUrl(meta, {
 			redirectUri: redirect,
 			state,
 			challenge,
-			scopes: wanted,
+			scopes: wantedScopes(opts, meta),
 			name,
 			organization: opts.org
 		});
+
+	if (opts.code === true) {
+		const redirect = meta.codeRedirect;
+		if (redirect === undefined) {
+			throw new DashboardError(
+				'dashboard-protocol',
+				`${origin} does not offer code sign-in yet; use \`drangler login\` or an API key`
+			);
+		}
+		ctx.io.err('Open this address in a browser on any machine, approve, and copy the code:');
+		ctx.io.err(authorize(redirect));
+		const answer = await ctx.ask('Paste the code:');
+		if (answer === null) {
+			throw new UsageError(
+				'no terminal to paste the code into; set DRUPFLARE_API_KEY or pass --api-key'
+			);
+		}
+		const code = answer.trim();
+		if (!CODE_PATTERN.test(code)) {
+			throw new UsageError('that is not a sign-in code; copy the whole code from the page');
+		}
+		const grant = { code, verifier, redirectUri: redirect };
+		return keepGrant(ctx, origin, meta, grant, name, globals.timeoutMs);
+	}
+
+	const listener = await ctx.loopback.listen();
+	try {
+		const redirect = redirectUri(listener.port);
+		const url = authorize(redirect);
 		const opened =
 			opts.browser !== false &&
 			(await openBrowser(ctx, opts.platform ?? process.platform, url));
@@ -198,54 +247,74 @@ async function loginWithBrowser(
 				'no sign-in came back within 5 minutes; nothing was stored'
 			);
 		}
-		const code = readCallback(request, state);
-		let grant;
+		const grant = { code: readCallback(request, state), verifier, redirectUri: redirect };
+		let report: LoginReport;
 		try {
-			grant = await exchangeCode(accessCtx(ctx, origin), meta, {
-				code,
-				verifier,
-				redirectUri: redirect,
-				timeoutMs: globals.timeoutMs
-			});
+			report = await keepGrant(ctx, origin, meta, grant, name, globals.timeoutMs);
 		} catch (e) {
-			request.reply('failed');
-			throw e;
-		}
-		const expiresAt = new Date(ctx.now().getTime() + grant.expiresIn * 1000).toISOString();
-		const stored: StoredCredential = {
-			key: grant.accessToken,
-			organization: grant.organizationId,
-			scopes: grant.scopes,
-			expiresAt,
-			name: `drangler: ${name}`
-		};
-		let storedIn: 'keychain' | 'file';
-		try {
-			storedIn = await saveStored(ctx, origin, stored);
-		} catch (e) {
-			// the key exists on the dashboard and nowhere here, so do not leave it live
-			await revokeToken(
-				accessCtx(ctx, origin),
-				meta.revocation,
-				grant.accessToken,
-				globals.timeoutMs
-			).catch(() => false);
 			request.reply('failed');
 			throw e;
 		}
 		request.reply('done');
-		return {
-			dashboard: origin,
-			via: 'oauth',
-			organization: grant.organizationId,
-			scopes: grant.scopes,
-			expiresAt,
-			name: stored.name,
-			storedIn
-		};
+		return report;
 	} finally {
 		listener.close();
 	}
+}
+
+/** `--scope` is taken as named; the defaults, or their read half, skip what a dashboard lacks */
+function wantedScopes(opts: LoginOptions, meta: OAuthMetadata): string[] {
+	const named = parseScopes(opts.scope);
+	const defaults =
+		opts.read === true
+			? DEFAULT_SCOPES.filter((s) => s.endsWith('.read'))
+			: named.length === 0
+				? DEFAULT_SCOPES
+				: [];
+	const known = defaults.filter((s) => meta.scopes === undefined || meta.scopes.includes(s));
+	return [...new Set([...known, ...named])];
+}
+
+/** trades the code for a key and keeps it; a key that cannot be kept is revoked */
+async function keepGrant(
+	ctx: Context,
+	origin: string,
+	meta: OAuthMetadata,
+	input: { code: string; verifier: string; redirectUri: string },
+	name: string,
+	timeoutMs: number
+): Promise<LoginReport> {
+	const grant = await exchangeCode(accessCtx(ctx, origin), meta, { ...input, timeoutMs });
+	const expiresAt = new Date(ctx.now().getTime() + grant.expiresIn * 1000).toISOString();
+	const stored: StoredCredential = {
+		key: grant.accessToken,
+		organization: grant.organizationId,
+		scopes: grant.scopes,
+		expiresAt,
+		name: `drangler: ${name}`
+	};
+	let storedIn: 'keychain' | 'file';
+	try {
+		storedIn = await saveStored(ctx, origin, stored);
+	} catch (e) {
+		// the key exists on the dashboard and nowhere here, so do not leave it live
+		await revokeToken(
+			accessCtx(ctx, origin),
+			meta.revocation,
+			grant.accessToken,
+			timeoutMs
+		).catch(() => false);
+		throw e;
+	}
+	return {
+		dashboard: origin,
+		via: 'oauth',
+		organization: grant.organizationId,
+		scopes: grant.scopes,
+		expiresAt,
+		name: stored.name,
+		storedIn
+	};
 }
 
 export interface LogoutOptions {
@@ -325,7 +394,7 @@ export interface WhoamiOptions extends CredentialFlags {
 
 export interface WhoamiReport {
 	dashboard: string;
-	account: { id: string; email: string; displayName: string | null; via: string };
+	account: { id: string; email: string; displayName: string | null; via: string } | null;
 	organization: string | null;
 	key: {
 		prefix: string;
@@ -339,15 +408,25 @@ export interface WhoamiReport {
 export async function runWhoami(ctx: Context, opts: WhoamiOptions): Promise<void> {
 	const credential = await resolveCredential(ctx, opts);
 	const client = makeClient(ctx, credential, opts.globals.timeoutMs);
-	const me = rec(await client.get('/api/v1/me'), 'me');
+	// a key without `account.read` is still worth describing from what is stored
+	const me = await client.get('/api/v1/me').then(
+		(body) => rec(body, 'me'),
+		(e: unknown) => {
+			if (!isForbidden(e)) throw e;
+			return null;
+		}
+	);
 	const report: WhoamiReport = {
 		dashboard: credential.origin,
-		account: {
-			id: str(me['id'], 'me.id'),
-			email: str(me['email'], 'me.email'),
-			displayName: strOrNull(me['displayName'], 'me.displayName'),
-			via: str(me['via'], 'me.via')
-		},
+		account:
+			me === null
+				? null
+				: {
+						id: str(me['id'], 'me.id'),
+						email: str(me['email'], 'me.email'),
+						displayName: strOrNull(me['displayName'], 'me.displayName'),
+						via: str(me['via'], 'me.via')
+					},
 		organization: opts.org?.trim() || credential.organization,
 		key: {
 			prefix: redactKey(credential.key),
@@ -363,7 +442,9 @@ export async function runWhoami(ctx: Context, opts: WhoamiOptions): Promise<void
 			['dashboard', report.dashboard],
 			[
 				'account',
-				`${report.account.email}${report.account.displayName === null ? '' : ` (${report.account.displayName})`}`
+				report.account === null
+					? 'not readable with this key'
+					: `${report.account.email}${report.account.displayName === null ? '' : ` (${report.account.displayName})`}`
 			],
 			['organization', report.organization ?? unknown],
 			['key', report.key.prefix],

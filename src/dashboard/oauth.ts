@@ -20,13 +20,27 @@ export const DEFAULT_SCOPES = [
 	'site.upgrade',
 	'site.rollback',
 	'operation.read',
-	'operation.retry'
+	'operation.retry',
+	'site.modify',
+	'site.repair.read',
+	'site.repair.run',
+	'site.repair.undo',
+	'site.module.read',
+	'site.module.install',
+	'site.backup.create',
+	'site.restore-point.read',
+	'site.maintenance.read',
+	'site.maintenance.run'
 ] as const;
 
 export interface OAuthMetadata {
 	authorization: string;
 	token: string;
 	revocation: string;
+	/** every permission this dashboard can grant; absent when it does not say */
+	scopes?: string[];
+	/** the page that shows a code to paste, for a machine with no browser */
+	codeRedirect?: string;
 }
 
 export interface TokenGrant {
@@ -142,7 +156,19 @@ export async function discover(
 	return {
 		authorization: sameOrigin(origin, doc['authorization_endpoint'], 'authorization_endpoint'),
 		token: sameOrigin(origin, doc['token_endpoint'], 'token_endpoint'),
-		revocation: sameOrigin(origin, doc['revocation_endpoint'], 'revocation_endpoint')
+		revocation: sameOrigin(origin, doc['revocation_endpoint'], 'revocation_endpoint'),
+		...(Array.isArray(doc['scopes_supported'])
+			? { scopes: doc['scopes_supported'].filter((s): s is string => typeof s === 'string') }
+			: {}),
+		...(doc['cli_code_redirect_uri'] === undefined
+			? {}
+			: {
+					codeRedirect: sameOrigin(
+						origin,
+						doc['cli_code_redirect_uri'],
+						'cli_code_redirect_uri'
+					)
+				})
 	};
 }
 
@@ -181,7 +207,7 @@ function sameText(a: string, b: string): boolean {
 	return left.length === right.length && timingSafeEqual(left, right);
 }
 
-const CODE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+export const CODE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 /**
  * Turns the browser's one request into a code, or the reason there is none.

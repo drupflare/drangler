@@ -16,6 +16,7 @@ import {
 	listEnvironments,
 	listKeys,
 	listRemotes,
+	listRepairs,
 	listRestorePoints,
 	listSettingsHistory,
 	moduleOperation,
@@ -25,11 +26,14 @@ import {
 	readSettings,
 	readUsage,
 	renameSite,
+	resetSiteAdminPassword,
 	restoreBackup,
 	revertSetting,
+	runRepair,
 	searchModules,
 	setBudget,
 	setThemeDefault,
+	undoRepair,
 	verifyBackup,
 	type EnvironmentStarted,
 	type ModuleAction,
@@ -1001,6 +1005,83 @@ export async function runSitesCleanup(
 		'a cleanup deletes the script, routes and resources of a site that failed to create',
 		(s, site, key) => cleanupSite(s.client, s.org, site.id, key)
 	);
+}
+
+// #endregion
+
+// #region repairs and the administrator password
+
+export async function runRepairsList(
+	ctx: Context,
+	opts: OwnerOptions & { limit?: string | number | undefined }
+): Promise<void> {
+	const { session, site } = await scope(ctx, opts);
+	const repairs = await listRepairs(
+		session.client,
+		session.org,
+		site.id,
+		limitOf(opts.limit, 25)
+	);
+	emit(ctx.io, opts.globals.json, { site: site.id, repairs }, () =>
+		repairs.length === 0
+			? ['no repairs']
+			: table(
+					['repair', 'what', 'status', 'undo', 'created'],
+					repairs.map((r) => [
+						r.id,
+						r.title,
+						r.statusText,
+						r.canUndo ? 'yes' : dash(r.undoReason),
+						r.createdAt
+					])
+				)
+	);
+}
+
+export async function runRepairsRun(
+	ctx: Context,
+	repairId: string,
+	opts: OwnerWriteOptions
+): Promise<void> {
+	if (opts.globals.dryRun) return sitePlan(ctx, opts, 'POST', '/repairs', { body: { repairId } });
+	await startOperation(ctx, opts, 'a repair changes the live site', (s, site, key) =>
+		runRepair(s.client, s.org, site.id, repairId, key)
+	);
+}
+
+export async function runRepairsUndo(
+	ctx: Context,
+	repair: string,
+	opts: OwnerWriteOptions
+): Promise<void> {
+	if (opts.globals.dryRun) {
+		return sitePlan(ctx, opts, 'POST', `/repairs/${encodeURIComponent(repair)}/undo`);
+	}
+	await startOperation(ctx, opts, 'undoing a repair changes the live site', (s, site, key) =>
+		undoRepair(s.client, s.org, site.id, repair, key)
+	);
+}
+
+export async function runSitesAdminPassword(
+	ctx: Context,
+	ref: string | undefined,
+	opts: DashboardCommandOptions
+): Promise<void> {
+	const scoped: OwnerOptions = { ...opts, in: ref };
+	if (opts.globals.dryRun) {
+		return sitePlan(ctx, scoped, 'POST', '/admin-password', { noKey: true });
+	}
+	needYes(opts.globals, 'a new administrator password replaces the current one');
+	const { session, site } = await scope(ctx, scoped);
+	const admin = await resetSiteAdminPassword(session.client, session.org, site.id);
+	emit(ctx.io, opts.globals.json, { site: site.id, ...admin }, () => [
+		...kv([
+			['username', admin.username],
+			['password', admin.password]
+		]),
+		'',
+		'This is shown once and stored nowhere.'
+	]);
 }
 
 // #endregion

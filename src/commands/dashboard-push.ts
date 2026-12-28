@@ -467,3 +467,21 @@ export async function runSitesRevert(
 }
 
 // #endregion
+
+/** puts back the revision before the current one, which is what `modify rollback` means */
+export async function runSitesRevertPrevious(
+	ctx: Context,
+	ref: string,
+	opts: DashboardCommandOptions & WaitFlags
+): Promise<void> {
+	const flags = applyLink(ctx, opts.globals, opts);
+	const session = await openSession(ctx, flags, opts.globals.timeoutMs, opts.sleep);
+	const site = await resolveSite(session.client, session.org, ref);
+	const history = await listRevisions(session.client, session.org, site.id);
+	const current = history.findIndex((r) => r.current);
+	const previous = current === -1 ? undefined : history[current + 1];
+	if (previous === undefined) {
+		throw new UsageError(`${site.name} has no revision before the current one`);
+	}
+	await runSitesRevert(ctx, previous.id, site.id, opts);
+}

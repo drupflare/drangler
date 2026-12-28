@@ -43,8 +43,12 @@ import {
 	runPreviewsList,
 	runRemotesList,
 	runRemotesPull,
+	runRepairsList,
+	runRepairsRun,
+	runRepairsUndo,
 	runRestorePointsList,
 	runRestorePointsRestore,
+	runSitesAdminPassword,
 	runSitesCleanup,
 	runSitesRename,
 	runUsage
@@ -52,6 +56,7 @@ import {
 import {
 	runSitesLink,
 	runSitesRevert,
+	runSitesRevertPrevious,
 	runSitesRevisions,
 	runSitesUnlink,
 	runWorkerDeploy
@@ -85,6 +90,7 @@ import {
 	runSurveyCommand
 } from './commands/migrate';
 import {
+	releaseCommit,
 	runModifyActivate,
 	runModifyCheck,
 	runModifyDiff,
@@ -107,7 +113,13 @@ import { runRecover } from './commands/recover';
 import { runRecoverToken } from './commands/recover-token';
 import { runSecretsScan } from './commands/secrets';
 import { runSetupCloudflare, runSetupIdentity, runSetupMail } from './commands/setup';
-import { runSiteClaim, runSiteInvalidate, runSiteUpdb, runSiteUpgrade } from './commands/site';
+import {
+	runSiteAdminPassword,
+	runSiteClaim,
+	runSiteInvalidate,
+	runSiteUpdb,
+	runSiteUpgrade
+} from './commands/site';
 import { runStatus } from './commands/status';
 import { runSweep } from './commands/sweep';
 import { runUpdateCommand } from './commands/update';
@@ -121,6 +133,17 @@ import { resolveGlobals, withVerbosity, type GlobalOptions } from './config/glob
 import { approveChange, confirmChange, isLocalSite } from './consent';
 import type { Context } from './context';
 import { applyLink, siteRef } from './dashboard/link';
+import {
+	BRANCHED,
+	locate,
+	ONLY_WITH,
+	REFUSED,
+	RELAYED,
+	relayFor,
+	type Place,
+	type Relay
+} from './dashboard/place';
+import { throughRelay } from './dashboard/relay';
 import type { DashboardFlags } from './dashboard/session';
 import { UsageError } from './errors';
 import { preloadKeychain } from './owner-token';
@@ -173,6 +196,12 @@ const withWait = (command: Command): Command =>
 		.option('--wait', 'follow the operation until it ends')
 		.option('--wait-timeout <ms>', 'with --wait, how long to follow it (default: 600000)')
 		.option('--interval <ms>', 'with --wait, the first pause between reads (default: 2000)');
+
+/** every command that reads a module project finds it the same way */
+const withProject = (command: Command): Command =>
+	command
+		.option('--dir <path>', 'the project directory; defaults to the working directory')
+		.option('--package <name>', 'which package, when the project holds several');
 
 /** `--edge`, or `DRANGLER_WORKER_EDGE`, as the resolved branch ready to spread into options */
 function edgeOf(flag: string | boolean | undefined, ctx: Context): { edge?: string } {
@@ -247,8 +276,16 @@ export function buildProgram(ctx: Context): Command {
 	/** resolves the inherited flags for one invocation and applies `--quiet` / `--verbose` */
 	const bind = (command: Command): { ctx: Context; globals: GlobalOptions } => {
 		const globals = resolveGlobals(ctx, command.optsWithGlobals(), keychainTokens);
-		return { ctx: withVerbosity(ctx, globals), globals };
+		if (relay === null) return { ctx: withVerbosity(ctx, globals), globals };
+		return {
+			ctx: withVerbosity({ ...ctx, fetch: relay.fetch }, globals),
+			globals: throughRelay(globals, relay.origin)
+		};
 	};
+	// the dashboard's record of the site this command is about, when it has one
+	let place: Place | null = null;
+	// set when that command's owner calls go through the dashboard
+	let relay: Relay | null = null;
 
 	// the keychain lookup is async and `bind` is not, so it is read once before any action runs
 	let keychainTokens: Record<string, string> = {};
@@ -256,6 +293,38 @@ export function buildProgram(ctx: Context): Command {
 		const first =
 			action.registeredArguments[0]?.name() === 'target' ? action.args[0] : undefined;
 		keychainTokens = await preloadKeychain(ctx, action.optsWithGlobals(), first);
+
+		place = null;
+		relay = null;
+		const names: string[] = [];
+		for (let c: Command | null = action; c?.parent; c = c.parent) names.unshift(c.name());
+		const command = names.join(' ');
+		if (!RELAYED.has(command) && !BRANCHED.has(command) && !Object.hasOwn(REFUSED, command)) {
+			return;
+		}
+		const flags = action.opts<{ local?: boolean; url?: string }>();
+		const needs = ONLY_WITH[command];
+		// a --local domain mapping only touches the dev store
+		if ((needs !== undefined && action.opts()[needs] === undefined) || flags.local === true) {
+			return;
+		}
+		const bound = bind(action);
+
+		const at = action.registeredArguments.findIndex((a) => a.name() === 'target');
+		const target = at === -1 ? undefined : (action.processedArgs[at] as string | undefined);
+		place = await locate(bound.ctx, bound.globals, target ?? flags.url);
+		if (place === null) return;
+		const reason = REFUSED[command];
+		if (reason !== undefined) {
+			throw new UsageError(
+				`${place.site.name} is in the dashboard, and ${reason}; \`drangler ${command}\` does not apply`
+			);
+		}
+		if (RELAYED.has(command)) {
+			relay = relayFor(bound.ctx, place);
+			// the relay has only the chunked export
+			if (command === 'migrate export') action.setOptionValue('chunked', true);
+		}
 	});
 
 	program
@@ -796,25 +865,69 @@ export function buildProgram(ctx: Context): Command {
 			await runSiteInvalidate(bound.ctx, target, { ...opts, globals: bound.globals });
 		});
 
-	site.command('upgrade')
-		.argument('[target]', 'the site origin; defaults to --site or the config')
-		.description('Deploy, wait for the database replay, then run the update chain')
+	const SITE_TARGET =
+		'the site origin, or its dashboard id or name; defaults to the configured one';
+	/** options for a dashboard operation whose consent was already given */
+	const dashboardSite = <T extends object>(
+		bound: { ctx: Context; globals: GlobalOptions },
+		opts: T
+	) => linked({ ctx: bound.ctx, globals: { ...bound.globals, yes: true } }, opts);
+	const inDashboard = (what: string): Place => {
+		if (place !== null) return place;
+		throw new UsageError(
+			`${what} needs the site in the dashboard; \`drangler login\`, then name it or link it`
+		);
+	};
+
+	withDashboard(site.command('upgrade'))
+		.argument('[target]', SITE_TARGET)
+		.description('Bring a site to the current release and run its database updates')
 		.option('--no-deploy', 'wait on a site somebody else deployed')
 		.option('--config <file>', 'the wrangler config to deploy, workspace-relative')
 		.option('--skip-validate', 'deploy without the gate')
-		.option('--wait <ms>', 'how long to wait for both halves (default: 600000)')
+		.option(
+			'--wait [ms]',
+			'how long to wait; in the dashboard, follow the operation to the end'
+		)
 		.option('--interval <ms>', 'how long between polls (default: 2000)')
 		.addHelpText(
 			'after',
 			[
 				'',
+				'A site in the dashboard is upgraded there: it keeps serving, the release is checked, and',
+				'the old one comes back if the check fails. Any other site is deployed with your wrangler',
+				'login and then updated with its owner token.',
+				'',
 				'Examples:',
 				'  drangler site upgrade',
-				'  drangler site upgrade https://mysite.example --no-deploy'
+				'  drangler site upgrade https://mysite.example --no-deploy',
+				'  drangler site upgrade campus-news --wait'
 			].join('\n')
 		)
 		.action(async (target: string | undefined, opts, command) => {
 			const bound = bind(command);
+			if (place !== null) {
+				if (opts.deploy === false || opts.config !== undefined || opts.skipValidate) {
+					throw new UsageError(
+						'the dashboard deploys its own sites; drop --no-deploy, --config and --skip-validate'
+					);
+				}
+				await confirmChange(
+					bound.ctx,
+					bound.globals,
+					'update the site to the current release'
+				);
+				await runSitesUpgrade(
+					bound.ctx,
+					place.site.id,
+					dashboardSite(bound, {
+						...opts,
+						wait: opts.wait !== undefined,
+						waitTimeout: typeof opts.wait === 'string' ? opts.wait : undefined
+					})
+				);
+				return;
+			}
 			await confirmChange(
 				bound.ctx,
 				bound.globals,
@@ -822,7 +935,106 @@ export function buildProgram(ctx: Context): Command {
 					? 'run database updates on the site'
 					: 'deploy to the site and run its database updates'
 			);
-			await runSiteUpgrade(bound.ctx, target, { ...opts, globals: bound.globals });
+			await runSiteUpgrade(bound.ctx, target, {
+				...opts,
+				wait: typeof opts.wait === 'string' ? opts.wait : undefined,
+				globals: bound.globals
+			});
+		});
+
+	withWait(withDashboard(site.command('rollback')))
+		.argument('[target]', SITE_TARGET)
+		.description('Put the code of an earlier release back; needs --yes')
+		.requiredOption('--release <id>', 'the release to go back to')
+		.action(async (_target: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runSitesRollback(
+				bound.ctx,
+				inDashboard('rolling back a release').site.id,
+				linked(bound, opts)
+			);
+		});
+
+	withDashboard(site.command('health'))
+		.argument('[target]', SITE_TARGET)
+		.description('Read the health of a site; exits 3 unless it is healthy')
+		.action(async (target: string | undefined, opts, command) => {
+			const bound = bind(command);
+			if (place !== null) {
+				await runSitesHealth(bound.ctx, place.site.id, linked(bound, opts));
+				return;
+			}
+			await runHeal(bound.ctx, target, { globals: bound.globals });
+		});
+
+	withProject(withDashboard(site.command('revisions')))
+		.argument('[target]', SITE_TARGET)
+		.description('The code history of a site, newest first')
+		.action(async (_target: string | undefined, opts, command) => {
+			const bound = bind(command);
+			if (place !== null) {
+				await runSitesRevisions(bound.ctx, place.site.id, linked(bound, opts));
+				return;
+			}
+			await runModifyRevisions(bound.ctx, { ...opts, globals: bound.globals });
+		});
+
+	withProject(withWait(withDashboard(site.command('revert'))))
+		.argument('<revision>', 'a revision id from `site revisions`')
+		.argument('[target]', SITE_TARGET)
+		.description('Put an earlier revision back; needs --yes')
+		.action(async (revision: string, _target: string | undefined, opts, command) => {
+			const bound = bind(command);
+			if (place !== null) {
+				await runSitesRevert(bound.ctx, revision, place.site.id, linked(bound, opts));
+				return;
+			}
+			await runModifyActivate(bound.ctx, revision, { ...opts, globals: bound.globals });
+		});
+
+	withDashboard(site.command('rename'))
+		.argument('<name>', 'the new name')
+		.argument('[target]', SITE_TARGET)
+		.description('Rename a site found on a box; no other kind can be renamed')
+		.action(async (name: string, _target: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runSitesRename(
+				bound.ctx,
+				name,
+				inDashboard('renaming').site.id,
+				linked(bound, opts)
+			);
+		});
+
+	withWait(withDashboard(site.command('cleanup')))
+		.argument('[target]', SITE_TARGET)
+		.description('Remove what a failed create left behind; needs --yes')
+		.action(async (_target: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runSitesCleanup(bound.ctx, inDashboard('cleanup').site.id, linked(bound, opts));
+		});
+
+	withDashboard(site.command('admin-password'))
+		.argument('[target]', SITE_TARGET)
+		.description('Set a new Drupal administrator password and print it once; needs --yes')
+		.addHelpText(
+			'after',
+			[
+				'',
+				'For a site in the dashboard the key needs site.admin-password.reset; for any other site',
+				'it takes the owner token. Nothing stores the password.'
+			].join('\n')
+		)
+		.action(async (target: string | undefined, opts, command) => {
+			const bound = bind(command);
+			if (!bound.globals.dryRun) {
+				await confirmChange(bound.ctx, bound.globals, 'replace the administrator password');
+			}
+			if (place !== null) {
+				await runSitesAdminPassword(bound.ctx, place.site.id, dashboardSite(bound, opts));
+				return;
+			}
+			await runSiteAdminPassword(bound.ctx, target, { globals: bound.globals });
 		});
 
 	program
@@ -952,6 +1164,14 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (target: string | undefined, opts, command) => {
 			const bound = bind(command);
+			if (place !== null) {
+				const flags = linked(bound, { in: place.site.id });
+				const restoring = opts.at !== undefined || opts.bookmark !== undefined;
+				await (restoring
+					? runRestorePointsRestore(bound.ctx, flags)
+					: runRestorePointsList(bound.ctx, flags));
+				return;
+			}
 			await runRecover(bound.ctx, target, { ...opts, globals: bound.globals });
 		});
 
@@ -986,8 +1206,7 @@ export function buildProgram(ctx: Context): Command {
 				'owner token and returns the new one. The previous token stops working at once, so',
 				'anything else that holds it (CI secrets, other machines, DRUPFLARE_OWNER_TOKEN or',
 				'--token) is stale and the output names each one. The site keeps only a hash, so',
-				'this is the only way back to a token. A worker that predates rotation returns the',
-				'existing token and the output says it did not rotate it.',
+				'this is the only way back to a token.',
 				'',
 				'Not the same as `drangler recover`, which reads the 30-day database recovery window.',
 				'',
@@ -1151,6 +1370,15 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (host: string, target: string | undefined, opts, command) => {
 			const bound = bind(command);
+			// a key cannot attach a domain, so the dashboard's page is where this one finishes
+			if (place !== null) {
+				await runDomainsHandoff(
+					bound.ctx,
+					'domain-attach',
+					linked(bound, { in: place.site.id })
+				);
+				return;
+			}
 			if (opts.local !== true) {
 				await confirmChange(bound.ctx, bound.globals, `map ${host} to the live site`);
 			}
@@ -1167,6 +1395,14 @@ export function buildProgram(ctx: Context): Command {
 		.option('--config <file>', 'the wrangler config, workspace-relative')
 		.action(async (host: string, opts, command) => {
 			const bound = bind(command);
+			if (place !== null) {
+				await runDomainsHandoff(
+					bound.ctx,
+					'domain-release',
+					linked(bound, { in: place.site.id })
+				);
+				return;
+			}
 			if (opts.local !== true) {
 				await confirmChange(bound.ctx, bound.globals, `unmap ${host} from the live site`);
 			}
@@ -1181,6 +1417,10 @@ export function buildProgram(ctx: Context): Command {
 		.option('--config <file>', 'the wrangler config, workspace-relative')
 		.action(async (opts, command) => {
 			const bound = bind(command);
+			if (place !== null) {
+				await runDomainsList(bound.ctx, linked(bound, { in: place.site.id }));
+				return;
+			}
 			await runDomainList(bound.ctx, { ...opts, globals: bound.globals });
 		});
 
@@ -1222,12 +1462,6 @@ export function buildProgram(ctx: Context): Command {
 	const modify = program
 		.command('modify')
 		.description('Develop a module against a deployed site, one revision at a time');
-
-	/** every subcommand reads the same project, so the two that find it are declared once */
-	const withProject = (command: Command): Command =>
-		command
-			.option('--dir <path>', 'the project directory; defaults to the working directory')
-			.option('--package <name>', 'which package, when the project holds several');
 
 	withProject(modify.command('init'))
 		.argument('[dir]', 'the project directory')
@@ -1352,6 +1586,10 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (opts, command) => {
 			const bound = bind(command);
+			if (place !== null) {
+				await runSitesRevisions(bound.ctx, place.site.id, linked(bound, {}));
+				return;
+			}
 			await runModifyRevisions(bound.ctx, { ...opts, globals: bound.globals });
 		});
 
@@ -1364,6 +1602,10 @@ export function buildProgram(ctx: Context): Command {
 		)
 		.action(async (rev: string, opts, command) => {
 			const bound = bind(command);
+			if (place !== null) {
+				await runSitesRevert(bound.ctx, rev, place.site.id, linked(bound, {}));
+				return;
+			}
 			await runModifyActivate(bound.ctx, rev, { ...opts, globals: bound.globals });
 		});
 
@@ -1372,6 +1614,10 @@ export function buildProgram(ctx: Context): Command {
 		.addHelpText('after', ['', 'Examples:', '  drangler modify rollback --yes'].join('\n'))
 		.action(async (opts, command) => {
 			const bound = bind(command);
+			if (place !== null) {
+				await runSitesRevertPrevious(bound.ctx, place.site.id, linked(bound, {}));
+				return;
+			}
 			await runModifyRollback(bound.ctx, { ...opts, globals: bound.globals });
 		});
 
@@ -1405,6 +1651,16 @@ export function buildProgram(ctx: Context): Command {
 				`release ${opts.tag} to the site`,
 				isLocalSite(bound.globals)
 			);
+			if (place !== null) {
+				const release = { ...opts, globals: bound.globals };
+				const { tag, dir } = await releaseCommit(bound.ctx, release);
+				await runPush(bound.ctx, dir, {
+					...release,
+					to: place.site.id,
+					note: opts.message ?? tag
+				});
+				return;
+			}
 			await runModifyRelease(bound.ctx, { ...opts, globals: bound.globals });
 		});
 
@@ -1438,6 +1694,20 @@ export function buildProgram(ctx: Context): Command {
 				`install ${names.join(', ')} on the site`,
 				isLocalSite(bound.globals)
 			);
+			if (place !== null) {
+				if (opts.constraint !== undefined || opts.registry !== undefined || opts.force) {
+					throw new UsageError(
+						'the dashboard picks the version that fits the site; drop --constraint, --registry and --force'
+					);
+				}
+				// each step finishes before the next, since an enable needs the files in place
+				const flags = dashboardSite(bound, { in: place.site.id, wait: true });
+				for (const name of names) {
+					await runModulesAction(bound.ctx, 'install', name, flags);
+					if (opts.enable) await runModulesAction(bound.ctx, 'enable', name, flags);
+				}
+				return;
+			}
 			await runModifyRequire(bound.ctx, names, {
 				...opts,
 				version: opts.constraint,
@@ -1458,6 +1728,11 @@ export function buildProgram(ctx: Context): Command {
 				`enable ${names.join(', ')} on the site`,
 				isLocalSite(bound.globals)
 			);
+			if (place !== null) {
+				const flags = dashboardSite(bound, { in: place.site.id, wait: true });
+				for (const name of names) await runModulesAction(bound.ctx, 'enable', name, flags);
+				return;
+			}
 			await runModifyEnable(bound.ctx, names, { ...opts, globals: bound.globals });
 		});
 
@@ -1512,37 +1787,34 @@ export function buildProgram(ctx: Context): Command {
 			'store this key instead of signing in; also read from DRUPFLARE_API_KEY'
 		)
 		.option('--no-browser', 'print the sign-in address instead of opening it')
+		.option('--code', 'sign in from a machine with no browser, by pasting back a code')
+		.option('--read', 'ask only to read; --scope adds to it')
 		.option(
 			'--scope <scope...>',
-			'the permissions to ask for, space or comma separated (default: read, create, update and roll back sites, and read and retry operations)'
+			'the permissions to ask for, space or comma separated (default: read and change sites)'
 		)
 		.option('--org <id>', 'the organization to ask for; you choose in the browser')
 		.addHelpText(
 			'after',
 			[
 				'',
-				'The browser flow is OAuth with PKCE and a redirect to 127.0.0.1. It makes an API key named',
-				'for this machine, limited to the organization and permissions you approve, and keeps it in the',
-				'system keychain (or a 0600 file in the global config when there is none). Nothing is stored',
-				'if the sign-in is cancelled or does not finish in 5 minutes.',
+				'The sign-in is OAuth with PKCE. It makes an API key named for this machine, limited to the',
+				'organization and permissions you approve, and keeps it in the system keychain (or a 0600',
+				'file in the global config when there is none). Nothing is stored if the sign-in is cancelled',
+				'or does not finish.',
+				'',
+				'CI needs no sign-in: set DRUPFLARE_API_KEY, and every command uses it.',
 				'',
 				'Examples:',
 				'  drangler login',
-				'  drangler login --no-browser',
-				'  drangler login --scope site.read operation.read',
-				'  drangler login --api-key dfk_...'
+				'  drangler login --read',
+				'  drangler login --code',
+				'  drangler login --api-key "$DRUPFLARE_API_KEY"'
 			].join('\n')
 		)
 		.action(async (opts, command) => {
 			const bound = bind(command);
-			await runLogin(bound.ctx, {
-				dashboardUrl: opts.dashboardUrl,
-				apiKey: opts.apiKey,
-				browser: opts.browser,
-				scope: opts.scope,
-				org: opts.org,
-				globals: bound.globals
-			});
+			await runLogin(bound.ctx, { ...opts, globals: bound.globals });
 		});
 
 	program
@@ -1641,8 +1913,8 @@ export function buildProgram(ctx: Context): Command {
 			[
 				'',
 				'The site keeps serving while the dashboard uploads the release and checks it, and puts the',
-				'old release back if the check fails. `drangler site upgrade` is the other path: it deploys',
-				'to your own Cloudflare account and talks to the site directly.',
+				'old release back if the check fails. `drangler site upgrade` does the same for a site in',
+				'the dashboard, and deploys any other site to your own Cloudflare account.',
 				'',
 				'Examples:',
 				'  drangler sites upgrade campus-news --yes --wait',
@@ -1832,6 +2104,21 @@ export function buildProgram(ctx: Context): Command {
 			await runSitesCleanup(bound.ctx, site, linked(bound, opts));
 		});
 
+	withDashboard(sites.command('admin-password'))
+		.argument('[site]', SITE_ARG)
+		.description('Set a new Drupal administrator password and print it once; needs --yes')
+		.addHelpText(
+			'after',
+			[
+				'',
+				'Needs a key with the site.admin-password.reset permission. Nothing stores the password.'
+			].join('\n')
+		)
+		.action(async (site: string | undefined, opts, command) => {
+			const bound = bind(command);
+			await runSitesAdminPassword(bound.ctx, site, linked(bound, opts));
+		});
+
 	const OWNER_NOTE =
 		'The site is --in <site>, or the one this project is linked to. A write needs --yes, and --dry-run shows the request.';
 
@@ -1904,6 +2191,37 @@ export function buildProgram(ctx: Context): Command {
 		.action(async (opts, command) => {
 			const bound = bind(command);
 			await runRestorePointsRestore(bound.ctx, linked(bound, opts));
+		});
+
+	const repairs = program
+		.command('repairs')
+		.description('What Drupflare repaired on a dashboard site, and the repairs you can run')
+		.addHelpText('after', ['', OWNER_NOTE].join('\n'));
+
+	withLimit(withIn(repairs.command('list')))
+		.description('Repairs made on the site, newest first')
+		.action(async (opts, command) => {
+			const bound = bind(command);
+			await runRepairsList(bound.ctx, linked(bound, opts));
+		});
+
+	withWait(withIn(repairs.command('run')))
+		.argument(
+			'<repair>',
+			'pack.generation_mismatch (built-in repairs), render.empty (clear caches) or memory.highwater_rising (restart PHP)'
+		)
+		.description('Run a repair on the live site; needs --yes')
+		.action(async (repair: string, opts, command) => {
+			const bound = bind(command);
+			await runRepairsRun(bound.ctx, repair, linked(bound, opts));
+		});
+
+	withWait(withIn(repairs.command('undo')))
+		.argument('<id>', 'a repair id from `repairs list`')
+		.description('Undo a repair; needs --yes')
+		.action(async (id: string, opts, command) => {
+			const bound = bind(command);
+			await runRepairsUndo(bound.ctx, id, linked(bound, opts));
 		});
 
 	const modules = program

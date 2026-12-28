@@ -158,7 +158,8 @@ export class DashboardClient {
 					body: parseJson(text),
 					browserUrl,
 					keyFrom: this.opts.keyFrom,
-					known
+					known,
+					lapses: path.endsWith('/admin-password')
 				});
 			}
 

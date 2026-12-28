@@ -95,6 +95,7 @@ export const CODES: Record<string, { exit: number; retryable: boolean; next: str
 	modify: { exit: EXIT.FAILED, retryable: false, next: null },
 	claim: { exit: EXIT.FAILED, retryable: false, next: null },
 	'recover-token': { exit: EXIT.FAILED, retryable: false, next: null },
+	'admin-password': { exit: EXIT.FAILED, retryable: true, next: null },
 	invalidate: { exit: EXIT.FAILED, retryable: true, next: null },
 	reconcile: { exit: EXIT.FAILED, retryable: true, next: null },
 	sweep: { exit: EXIT.FAILED, retryable: true, next: null },

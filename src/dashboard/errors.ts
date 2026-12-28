@@ -88,6 +88,10 @@ export class DashboardError extends DranglerError {
 export type RefusalReason = 'session-only' | 'step-up';
 
 /** an action the key can never perform, with the page where a person can do it */
+/** the key was accepted and may not do this; a rejected key is a 401 and a different code */
+export const isForbidden = (e: unknown): boolean =>
+	e instanceof DashboardError && e.code === 'dashboard-forbidden';
+
 export class DashboardRefusal extends DashboardError {
 	readonly reason: RefusalReason;
 	readonly url: string;
@@ -124,6 +128,8 @@ export interface ApiFailure {
 	retryAfterSeconds?: number | null;
 	/** set when the route is one the dashboard refuses for every key, so an unmarked 403 still says so */
 	known?: { reason: RefusalReason; what: string } | null;
+	/** a permission a key keeps only while it is in use, so a step-up answer means sign in again */
+	lapses?: boolean;
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -177,6 +183,13 @@ export function apiError(failure: ApiFailure): DashboardError {
 		case 403: {
 			const requires = details['requires'];
 			const what = failure.known?.what;
+			if (requires === 'step-up' && failure.lapses === true) {
+				return new DashboardError(
+					'dashboard-expired',
+					`this key lost that permission after an hour without use; run \`drangler login\` again${tail}`,
+					facts
+				);
+			}
 			if (requires === 'step-up') {
 				return new DashboardRefusal('step-up', failure.browserUrl, facts, what);
 			}

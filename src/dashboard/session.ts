@@ -8,6 +8,7 @@ import {
 	type CredentialFlags,
 	type ResolvedCredential
 } from './credentials';
+import { isForbidden } from './errors';
 import { arr, rec, str } from './shape';
 
 export interface DashboardFlags extends CredentialFlags {
@@ -68,7 +69,10 @@ export async function resolveOrg(
 ): Promise<string> {
 	if (flag !== undefined && flag.trim() !== '') return flag.trim();
 	if (credential.organization !== null) return credential.organization;
-	const orgs = await listOrganizations(client);
+	const orgs = await listOrganizations(client).catch((e: unknown) => {
+		if (!isForbidden(e)) throw e;
+		throw new UsageError('this key cannot list its organizations; pass --org <id>');
+	});
 	if (orgs.length === 1 && orgs[0] !== undefined) return orgs[0].id;
 	throw new UsageError(
 		orgs.length === 0

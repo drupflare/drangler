@@ -824,3 +824,84 @@ export async function cleanupSite(
 }
 
 // #endregion
+
+// #region repairs and the administrator password
+
+export interface RepairView {
+	id: string;
+	title: string;
+	status: string;
+	statusText: string;
+	createdAt: string;
+	before: string;
+	after: string | null;
+	canUndo: boolean;
+	undoReason: string | null;
+}
+
+export async function listRepairs(
+	client: DashboardClient,
+	org: string,
+	site: string,
+	limit = 25
+): Promise<RepairView[]> {
+	const items = await pages(client, `${orgSite(org, site)}/repairs`, {}, limit);
+	return items.map((item, i) => {
+		const r = rec(item, `repairs[${i}]`);
+		return {
+			id: str(r['id'], `repairs[${i}].id`),
+			title: str(r['title'], `repairs[${i}].title`),
+			status: str(r['status'], `repairs[${i}].status`),
+			statusText: str(r['statusText'], `repairs[${i}].statusText`),
+			createdAt: str(r['createdAt'], `repairs[${i}].createdAt`),
+			before: str(r['before'], `repairs[${i}].before`),
+			after: strOrNull(r['after'], `repairs[${i}].after`),
+			canUndo: bool(r['canUndo'], `repairs[${i}].canUndo`),
+			undoReason: strOrNull(r['undoReason'], `repairs[${i}].undoReason`)
+		};
+	});
+}
+
+export async function runRepair(
+	client: DashboardClient,
+	org: string,
+	site: string,
+	repairId: string,
+	key: string
+): Promise<OperationView> {
+	return parseOperation(await client.post(`${orgSite(org, site)}/repairs`, { repairId }, key));
+}
+
+export async function undoRepair(
+	client: DashboardClient,
+	org: string,
+	site: string,
+	repair: string,
+	key: string
+): Promise<OperationView> {
+	return parseOperation(
+		await client.post(
+			`${orgSite(org, site)}/repairs/${encodeURIComponent(repair)}/undo`,
+			undefined,
+			key
+		)
+	);
+}
+
+/** no idempotency key: a replay would need the dashboard to keep the password */
+export async function resetSiteAdminPassword(
+	client: DashboardClient,
+	org: string,
+	site: string
+): Promise<{ username: string; password: string }> {
+	const body = rec(
+		await client.post(`${orgSite(org, site)}/admin-password`, undefined),
+		'adminPassword'
+	);
+	return {
+		username: str(body['username'], 'adminPassword.username'),
+		password: str(body['password'], 'adminPassword.password')
+	};
+}
+
+// #endregion
