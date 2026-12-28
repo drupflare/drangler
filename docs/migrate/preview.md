@@ -114,7 +114,7 @@ The copy is named `drupflare-preview-<host>-<source id>`. Preview creates an Acc
 
 Nothing in DNS changes. If the source answers a path from its own Cloudflare Access, preview reports that path as not compared.
 
-`--plan free` or `--plan paid` sets the Workers plan the copy models. With `--deploy`, preview reads the plan from your account. For a local run, the plan is `paid` unless you pass `--plan free`.
+`--plan free` or `--plan paid` sets the Workers plan the copy models. With `--deploy`, preview reads the plan from your account. For a local run, the plan is `paid` unless you pass `--plan free`. Workers before 1.1.0 read this setting; later ones have no plan setting.
 
 ## Keep a Module Current
 

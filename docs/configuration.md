@@ -156,6 +156,15 @@ copy. `--refresh` fetches and fast-forwards an existing checkout. It stops when 
 uncommitted changes. `--force` runs `install` and `hydrate` again. It never re-clones, and drangler
 never deletes a workspace. For a fresh tree, point `--workspace` at a new directory.
 
+At the `hydrate` step, drangler writes the payload itself: the `--from` tarball, a
+`dist/drupflare-worker-<version>.tar.gz` in the checkout, or the published download. It refuses a
+payload whose pack doesn't match the checkout's source, before writing anything. `bun run hydrate`
+runs only when no payload is published, or under `--from-source`.
+
+The payload replaces its generated directories under `assets/` as a whole, so don't keep your own
+files there. Files git tracks are left alone. If `assets/drupal/site.sqlite` holds your own database,
+drangler leaves its chunks in place and then rebuilds them from that database.
+
 A release build is the default. `--edge [branch]` builds from a branch instead, and takes its
 rolling payload from the CDN. The payload changes on every push to that branch, so two builds an
 hour apart can differ. `--edge` works on `build`, `dev`, `deploy` and `preview`. It refuses
@@ -193,7 +202,8 @@ drangler config check wrangler.jsonc --plan paid
 ```
 
 Scores the config against deployments that shipped wrong before. `--plan free`, `paid` or `unknown`
-states the Cloudflare plan instead of looking it up.
+states the Cloudflare plan instead of looking it up. The plan is compared only when the config sets
+`PLAN`, which workers before 1.1.0 read.
 
 ### config levers
 
