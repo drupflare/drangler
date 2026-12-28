@@ -45,7 +45,7 @@
 		"docs:serve": "typedoc --watch"
 	},
 	"dependencies": {
-		"@drupflare/buildsmith": "^0.1.0",
+		"@drupflare/buildsmith": "^0.2.1",
 		"@drupflare/workforce": "^0.3.2",
 		"@napi-rs/keyring": "^2.1.0",
 		"commander": "^15.0.0"

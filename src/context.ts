@@ -4,6 +4,7 @@ import { nodeRunner, type CommandRunner } from './host/exec';
 import { nodeFiles, type FileHost } from './host/files';
 import { DASHBOARD_KEYCHAIN_SERVICE, nodeKeychain, type Keychain } from './host/keychain';
 import { nodeLoopback, type LoopbackHost } from './host/loopback';
+import { nodeRuntime, type RuntimeLoader } from './host/runtime';
 import { consoleIo, type Io } from './io';
 
 /**
@@ -27,6 +28,8 @@ export interface Context {
 	files: FileHost;
 	runner: CommandRunner;
 	fetch: FetchLike;
+	/** a seam of its own because it writes a checkout with node:fs, past `files` */
+	runtime: RuntimeLoader;
 	ask: Ask;
 	keychain: Keychain;
 	/** where the dashboard key is kept, under its own service name */
@@ -67,6 +70,7 @@ export function defaultContext(overrides: Partial<Context> = {}): Context {
 		files: nodeFiles(),
 		runner: nodeRunner(),
 		fetch: globalThis.fetch,
+		runtime: nodeRuntime(),
 		ask: nodeAsk(),
 		keychain: nodeKeychain(),
 		dashboardKeychain: nodeKeychain(undefined, DASHBOARD_KEYCHAIN_SERVICE),

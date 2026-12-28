@@ -16,18 +16,18 @@ export interface RequiredArtifact {
 	tracked?: boolean;
 	/** the `.assetsignore` line a checkout carries once it ships this path; older ones lack both */
 	shippedBy?: string;
-	/** the specific producer; `bun run hydrate` produces every one of them at once */
+	/** what puts it there */
 	produces: string;
 }
+
+/** the one command that produces all of {@link REQUIRED_ARTIFACTS}, from a published release */
+export const HYDRATE_COMMAND = 'bun run hydrate';
 
 /**
  * The generated tree `wrangler deploy` reads and a clean checkout does not have.
  *
- * MOVED HERE FROM `worker/scripts/release-payload.ts`, where the same set is `PAYLOAD_ASSETS`,
- * `PAYLOAD_RECORDS` and `PRODUCED_BY`. It is the answer to "what is missing and what do I run", and
- * that question belongs to whoever is trying to deploy rather than to whoever cuts the release.
- * `tests/workspace-artifacts.spec.ts` reads the sibling checkout and fails when the two disagree,
- * so this list is checked against the artifact rather than against itself.
+ * The paths are buildsmith's payload plan for Drupal, with what drangler knows about each;
+ * `tests/workspace-artifacts.spec.ts` fails when the two disagree.
  *
  * The interpreter is NOT here: which files it is depends on the alias in the checkout's own
  * `wrangler.jsonc`, so {@link interpreterFiles} derives it rather than naming it.
@@ -42,7 +42,7 @@ export const REQUIRED_ARTIFACTS: readonly RequiredArtifact[] = [
 	},
 	// tracked since worker's `fix: hydrate overwrote files the repository owns`; still regenerable,
 	// which is why it keeps its producer where robots.txt has none
-	{ path: 'assets/driver.json', tracked: true, produces: 'bun run assets:drupal:driver' },
+	{ path: 'assets/driver.json', tracked: true, produces: HYDRATE_COMMAND },
 	{
 		path: 'assets/spool-sw.js',
 		tracked: true,
@@ -54,40 +54,18 @@ export const REQUIRED_ARTIFACTS: readonly RequiredArtifact[] = [
 		dir: true,
 		tracked: true,
 		shippedBy: '!/.spool/',
-		produces: 'bun scripts/pack/spool.ts; tracked in the repository, a checkout already has it'
+		produces: 'tracked in the repository; a checkout already has it'
 	},
-	{
-		path: 'assets/prefill.json',
-		produces: 'bun scripts/lift/prefill.ts (needs a running worker)'
-	},
+	{ path: 'assets/prefill.json', produces: HYDRATE_COMMAND },
 	// the Workers Assets tree, which answers /core/** without the Worker running. Absent, a site
 	// deploys and serves Drupal with no stylesheets, scripts or fonts
-	{ path: 'assets/core', dir: true, produces: 'bun run assets:drupal:static (needs drupal-src)' },
-	{
-		path: 'assets/modules',
-		dir: true,
-		produces: 'bun run assets:drupal:static (needs drupal-src)'
-	},
-	{
-		path: 'assets/drupal-pf/core.pf.json',
-		produces:
-			'bun run assets:drupal:twig && bun run assets:drupal:core && bun run assets:drupal:pack'
-	},
-	{
-		path: 'assets/drupal-pf/core.pf.bin',
-		produces:
-			'bun run assets:drupal:twig && bun run assets:drupal:core && bun run assets:drupal:pack'
-	},
-	{
-		path: 'assets/drupal-sql',
-		dir: true,
-		produces: 'bun run assets:drupal:sql (needs assets/drupal/site.sqlite)'
-	},
-	{ path: 'assets/drupal/twig-bake.json', produces: 'bun run assets:drupal:twig' }
+	{ path: 'assets/core', dir: true, produces: HYDRATE_COMMAND },
+	{ path: 'assets/modules', dir: true, produces: HYDRATE_COMMAND },
+	{ path: 'assets/drupal-pf/core.pf.json', produces: HYDRATE_COMMAND },
+	{ path: 'assets/drupal-pf/core.pf.bin', produces: HYDRATE_COMMAND },
+	{ path: 'assets/drupal-sql', dir: true, produces: HYDRATE_COMMAND },
+	{ path: 'assets/drupal/twig-bake.json', produces: HYDRATE_COMMAND }
 ];
-
-/** the one command that produces all of {@link REQUIRED_ARTIFACTS}, from a published release */
-export const HYDRATE_COMMAND = 'bun run hydrate';
 
 /**
  * The same set, regenerated in the checkout instead of downloaded.
@@ -204,7 +182,7 @@ export function missingArtifacts(files: FileHost, root: string): MissingArtifact
 		if (!files.exists(inWorkspace(root, path))) {
 			missing.push({
 				path,
-				produces: 'bun run build:wasm (needs docker and gh auth to drupflare/phasm)'
+				produces: HYDRATE_COMMAND
 			});
 		}
 	}

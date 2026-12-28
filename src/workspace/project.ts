@@ -28,7 +28,7 @@ export const PACK_OWNED: Record<string, string> = {
 	'guzzlehttp/guzzle': 'the pack rewrites Utils::chooseHandler() for the interpreter'
 };
 
-/** core files the pack rewrites (`scripts/drupal/patch.mjs` in the worker), never overlaid whole */
+/** core files the pack rewrites (buildsmith's `patchDrupalCore`), never overlaid whole */
 export const WORKER_PATCHED_CORE = [
 	'core/lib/Drupal/Core/Render/Renderer.php',
 	'core/lib/Drupal/Core/Session/AccessPolicyProcessor.php',

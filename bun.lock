@@ -5,7 +5,7 @@
     "": {
       "name": "@drupflare/drangler",
       "dependencies": {
-        "@drupflare/buildsmith": "^0.1.0",
+        "@drupflare/buildsmith": "^0.2.1",
         "@drupflare/workforce": "^0.3.2",
         "@napi-rs/keyring": "^2.1.0",
         "commander": "^15.0.0",
@@ -58,11 +58,11 @@
 
     "@cspotcode/source-map-support": ["@cspotcode/source-map-support@0.8.1", "", { "dependencies": { "@jridgewell/trace-mapping": "0.3.9" } }, "sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw=="],
 
-    "@drupflare/anachron": ["@drupflare/anachron@0.2.0", "", {}, "sha512-hUxOUX+vCpNfAwocYTD5QuLGBYw+JaU2xqKK0Zs5jKX5RdqEpMtHC2HqDTFKMCOzm+K4aqjEw039VsfEc1xpsw=="],
+    "@drupflare/anachron": ["@drupflare/anachron@0.3.1", "", {}, "sha512-v4wU+wIWO5aju95J4aUrt8AZyPZHqPpvGNIExufjqmDOfQFXSH+KBLMwglhiblJFOjd9ez0JYGZYmUxgUPN6KQ=="],
 
-    "@drupflare/buildsmith": ["@drupflare/buildsmith@0.1.0", "", { "dependencies": { "@drupflare/anachron": "^0.2.0", "@drupflare/untarl": "^0.2.0", "@drupflare/workforce": "^0.3.2", "@noble/hashes": "^2.5.0", "edgeport": "^1.1.0", "fflate": "^0.8.4", "semver": "^7.8.6", "yaml": "^2.9.1" } }, "sha512-aXaKGH9nLh+iauk9qBx+fuVbNW2UWNfjpL6IOAk34iynO5qgDefVrgarlTNIz4DNPM+gG3aZ2tIdqpXsP89Neg=="],
+    "@drupflare/buildsmith": ["@drupflare/buildsmith@0.2.1", "", { "dependencies": { "@drupflare/anachron": "^0.3.1", "@drupflare/untarl": "^0.2.0", "@drupflare/workforce": "^0.3.2", "@gmitch215/folio": "^1.3.2", "@noble/hashes": "^2.5.0", "binaryen": "132.0.0", "edgeport": "^1.1.0", "fflate": "^0.8.4", "semver": "^7.8.6", "yaml": "^2.9.1" }, "peerDependencies": { "@rolldown/workerd": "^0.1.0", "lightningcss-wasm": "^1.33.0", "rolldown": "^1.6.0", "tailwindcss": "^4.3.5" }, "optionalPeers": ["@rolldown/workerd", "lightningcss-wasm", "rolldown", "tailwindcss"] }, "sha512-SZlG+Ck1eY6rhebnQBaT/Pm75xuG0QTZ30Fxf64WtCwPYzylmXxWlDmP35vajS754JqISunVfbSqNnHcqq7sgg=="],
 
-    "@drupflare/untarl": ["@drupflare/untarl@0.2.0", "", {}, "sha512-ha6gHQMfhZl8kxvrWeIiGtBq17wG61QOTZlNPypLTMc4/11exQyxFvrtjfKtTT13NzBaWqrKXfs8MNryFpQ9jg=="],
+    "@drupflare/untarl": ["@drupflare/untarl@0.2.1", "", {}, "sha512-vXVlM8sg1G0GdZPlpxLiX2Z5Jqv/OZymliTRfYTQi8K2NOz3SnlRLRYZAornERQHvt8FCsH/lTHowTpH8JV0tA=="],
 
     "@drupflare/workforce": ["@drupflare/workforce@0.3.2", "", { "dependencies": { "node-diff3": "^4.0.0" }, "peerDependencies": { "edgeport": "^1.0.6" }, "optionalPeers": ["edgeport"] }, "sha512-zTXSxLw4GPABBWCa6/tOaCe3RSJ5zB6HntBFOzgho3zJSsfXFU11rKFDLGxFoBhWKroXpmGV/DluZPcsqNlegA=="],
 
@@ -121,6 +121,8 @@
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.28.1", "", { "os": "win32", "cpu": "x64" }, "sha512-bm4Mowrv+GXMlpWX++EcXw/iLyd1o3+bJkC2DkWXYVvgZCqD/bSj9ctZeAMC3cIxgjRVR2Dufaiu4YPxr5gW1A=="],
 
     "@gerrit0/mini-shiki": ["@gerrit0/mini-shiki@3.23.0", "", { "dependencies": { "@shikijs/engine-oniguruma": "^3.23.0", "@shikijs/langs": "^3.23.0", "@shikijs/themes": "^3.23.0", "@shikijs/types": "^3.23.0", "@shikijs/vscode-textmate": "^10.0.2" } }, "sha512-bEMORlG0cqdjVyCEuU0cDQbORWX+kYCeo0kV1lbxF5bt4r7SID2l9bqsxJEM0zndaxpOUT7riCyIVEuqq/Ynxg=="],
+
+    "@gmitch215/folio": ["@gmitch215/folio@1.3.2", "", { "dependencies": { "binaryen": "132.0.0" } }, "sha512-/gRVquiGEHYocOlzWOZpd4GnUew9t1VNHtdMQBTpFXWXBGvQGpGzJXamsd0807iCFE6+BgdQGNgQ0F8M99r82g=="],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 
@@ -323,6 +325,8 @@
     "balanced-match": ["balanced-match@4.0.4", "", {}, "sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA=="],
 
     "bcrypt-pbkdf": ["bcrypt-pbkdf@1.0.2", "", { "dependencies": { "tweetnacl": "^0.14.3" } }, "sha512-qeFIXtP4MSoi6NLqO12WfqARWWuCKi2Rn/9hJLEmtB5yTNr9DqFWkJRCf2qShWzPeAMRnOgCrq0sg/KLv5ES9w=="],
+
+    "binaryen": ["binaryen@132.0.0", "", { "bin": { "wasm-as": "bin/wasm-as", "wasm2js": "bin/wasm2js", "wasm-dis": "bin/wasm-dis", "wasm-opt": "bin/wasm-opt", "wasm-merge": "bin/wasm-merge", "wasm-shell": "bin/wasm-shell", "wasm-reduce": "bin/wasm-reduce", "wasm-metadce": "bin/wasm-metadce", "wasm-ctor-eval": "bin/wasm-ctor-eval" } }, "sha512-4Usg7yEvwO3FMso3Oov6qkOOHSod1IEv+boKkh77kTljM+eNBouqCTbqWswGzbG+vDNO/b/v2C4gfEh1WgB9Lg=="],
 
     "blake3-wasm": ["blake3-wasm@2.1.5", "", {}, "sha512-F1+K8EbfOZE49dtoPtmxUQrpXaBIl3ICvasLh+nJta0xkz+9kF/7uet9fLnwKqhDrmj6g+6K3Tw9yQPUg2ka5g=="],
 

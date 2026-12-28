@@ -1,9 +1,14 @@
+import { payloadName } from '@drupflare/buildsmith/bake';
 import type { Context } from '../context';
 import { DranglerError } from '../errors';
-import type { WorkspaceState } from './layout';
+import { inWorkspace } from './artifacts';
+import { NO_PACK_SCRIPT, packScript, SITE_DB_PATH, type WorkspaceState } from './layout';
 import { cloneArgs, type WorkerSource } from './source';
 
 export type BuildStepId = 'clone' | 'refresh' | 'install' | 'hydrate';
+
+/** the replay chunks a payload ships for the seed database */
+const CHUNKS_PATH = 'assets/drupal-sql';
 
 export interface BuildStep {
 	id: BuildStepId;
@@ -13,6 +18,8 @@ export interface BuildStep {
 	run: boolean;
 	/** why it will or will not, in a clause the report prints verbatim */
 	reason: string;
+	/** the payload to write instead of running `command`; `command` runs when there is none */
+	load?: { edge?: string; from?: string };
 }
 
 export interface BuildOptions {
@@ -20,7 +27,7 @@ export interface BuildOptions {
 	force?: boolean;
 	/** fetch and fast-forward an existing checkout; refuses on a dirty tree */
 	refresh?: boolean;
-	/** a local payload tarball, passed through to `bun run hydrate --from=` */
+	/** a local payload tarball, written in place of a downloaded one */
 	from?: string;
 	/** regenerate the artifacts in the checkout rather than letting `hydrate` decide */
 	fromSource?: boolean;
@@ -97,10 +104,16 @@ export function planBuild(
 	});
 
 	const from = opts.from;
+	const load =
+		from !== undefined ? { from } : opts.fromSource === true ? undefined : { edge: opts.edge };
 	steps.push({
 		id: 'hydrate',
-		command: ['bun', 'run', 'hydrate', ...hydrateArgs(opts)],
+		command:
+			from !== undefined
+				? ['load-payload', `--from=${from}`]
+				: ['bun', 'run', 'hydrate', ...hydrateArgs(opts)],
 		run: force || from !== undefined || !state.hydrated,
+		...(load === undefined ? {} : { load }),
 		reason: force
 			? 'forced'
 			: from !== undefined
@@ -126,13 +139,10 @@ export function planBuild(
  * route here would override a decision the checkout is better placed to make, since only it can see
  * whether a payload answered.
  *
- * The overrides are mutually exclusive and `--from` wins: a tarball that was handed over is a
- * payload, so asking for a source build alongside it is a contradiction rather than a refinement.
- * `edge` is the one that combines, with `--payload-only` only: both say where the bytes come from
- * and what to do when there are none.
+ * A `--from` tarball never reaches `hydrate`; drangler writes it itself. `edge` combines with
+ * `--payload-only` only: both say where the bytes come from and what to do when there are none.
  */
 export function hydrateArgs(opts: BuildOptions): string[] {
-	if (opts.from !== undefined) return [`--from=${opts.from}`];
 	if (opts.fromSource === true) return ['--from-source'];
 	return [
 		...(opts.edge === undefined ? [] : [`--dev=${opts.edge}`]),
@@ -182,6 +192,12 @@ export async function runPlan(
 		}
 		if (step.id === 'refresh') await assertClean(ctx, workspace);
 
+		const loaded = step.load === undefined ? null : await load(ctx, workspace, step.load);
+		if (loaded !== null) {
+			done.push({ id: step.id, command: loaded, run: true, reason: step.reason, code: 0 });
+			continue;
+		}
+
 		// progress, not the report; on stdout it would sit in front of `build --json`'s one object
 		ctx.io.err(`${step.id}: ${rendered}`);
 		const [file, ...args] = step.command as [string, ...string[]];
@@ -218,6 +234,101 @@ export async function runPlan(
 		steps: done,
 		resumed: done.every((s) => !s.run)
 	};
+}
+
+/**
+ * Writes a payload into the checkout: the `--from` tarball, one packed into `dist/`, or a
+ * published one. Returns what it wrote, or null when there was nothing to write and the step's own
+ * command has to run.
+ *
+ * `hydrate` returns early on a complete tree, so it cannot replace artifacts after a version change.
+ */
+async function load(
+	ctx: Context,
+	workspace: string,
+	{ edge, from }: { edge?: string; from?: string }
+): Promise<string | null> {
+	const manifest = inWorkspace(workspace, 'package.json');
+	const version = ctx.files.exists(manifest)
+		? (JSON.parse(ctx.files.readText(manifest)) as { version?: string }).version
+		: undefined;
+	if (version === undefined && from === undefined) return null;
+
+	const packed = inWorkspace(workspace, `dist/${payloadName(version ?? '')}`);
+	const tarball = from ?? (edge === undefined && ctx.files.exists(packed) ? packed : undefined);
+	const command = `load-payload ${
+		tarball !== undefined
+			? `--from=${tarball}`
+			: edge !== undefined
+				? `--dev=${edge}`
+				: `--tag=v${version}`
+	}`;
+
+	const own = await holdsOwnDatabase(ctx, workspace);
+	const chunks = inWorkspace(workspace, `${CHUNKS_PATH}/manifest.json`);
+	ctx.io.err(`hydrate: ${command}`);
+	try {
+		const loaded = await ctx.runtime(workspace, {
+			release: version ?? '',
+			edge,
+			...(tarball === undefined ? {} : { tarball: ctx.files.readBytes(tarball) }),
+			// kept as well as repacked, so a failed repack leaves their chunks and not the seed's
+			keep: own && ctx.files.exists(chunks) ? [CHUNKS_PATH] : [],
+			fetch: ctx.fetch,
+			log: (line) => ctx.io.err(line),
+			env: ctx.env
+		});
+		if (loaded === null) return null;
+		ctx.io.err(`hydrate: wrote ${loaded.files} file(s)`);
+		for (const path of loaded.drifted) {
+			ctx.io.err(`hydrate: ${path} differs from the payload's copy; the checkout's stays`);
+		}
+	} catch (error) {
+		throw new DranglerError('build-step', `hydrate failed: ${(error as Error).message}`, {
+			retryable: true,
+			next: `drangler build --from-source --workspace ${workspace}`
+		});
+	}
+	if (own) await repack(ctx, workspace);
+	return command;
+}
+
+/** whether the workspace's site database differs from the one the checkout ships */
+async function holdsOwnDatabase(ctx: Context, workspace: string): Promise<boolean> {
+	if (!ctx.files.exists(inWorkspace(workspace, SITE_DB_PATH))) return false;
+	const status = await ctx.runner.run('git', [
+		'-C',
+		workspace,
+		'status',
+		'--porcelain',
+		'--',
+		SITE_DB_PATH
+	]);
+	return status.code !== 0 || status.stdout.trim() !== '';
+}
+
+/** rebuilds the replay chunks from the workspace's own database */
+async function repack(ctx: Context, workspace: string): Promise<void> {
+	const script = packScript(ctx.files, workspace, 'sql');
+	if (script === null) {
+		throw new DranglerError(
+			'repack',
+			`${SITE_DB_PATH} is not the shipped database and ${NO_PACK_SCRIPT}`,
+			{ retryable: false }
+		);
+	}
+	ctx.io.err(`hydrate: ${SITE_DB_PATH} is not the shipped database; running ${script}`);
+	const code = await ctx.runner.spawn('bun', ['run', script], {
+		cwd: workspace,
+		timeoutMs: STEP_TIMEOUT_MS.hydrate
+	});
+	if (code !== 0) {
+		throw new DranglerError(
+			'repack',
+			`bun run ${script} exited ${code}; the chunks the worker replays do not match your database`,
+			{ next: `cd ${workspace} && bun run ${script}` }
+		);
+	}
 }
 
 /**

@@ -50,9 +50,11 @@ import {
 } from '../workspace/copy';
 import {
 	assertUsable,
+	NO_PACK_SCRIPT,
 	packScript,
 	readState,
 	resolveWorkspace,
+	SITE_DB_PATH,
 	WORKER_PACKAGE
 } from '../workspace/layout';
 
@@ -480,9 +482,6 @@ export async function runConvertCommand(ctx: Context, opts: ConvertCommandOption
 	}
 }
 
-/** where a migrated site database lands in a workspace, which is what `bun run assets:sql` reads */
-export const SITE_DB_PATH = 'assets/drupal/site.sqlite';
-
 export interface InstallOptions {
 	workspace?: string;
 	/** a SQLite database file, not a SQL dump; `migrate convert` produces the dump that builds one */
@@ -560,6 +559,11 @@ export async function runInstallCommand(ctx: Context, opts: InstallOptions): Pro
 	}
 	const plan = planCopy(ctx.files, entries);
 	const sql = packScript(ctx.files, location.path, 'sql');
+	if (opts.repack === true && sql === null) {
+		throw new DranglerError('repack', `nothing was written: ${NO_PACK_SCRIPT}`, {
+			retryable: false
+		});
+	}
 	if (opts.globals.dryRun) {
 		emit(ctx.io, opts.globals.json, { workspace: location.path, plan, applied: null }, () =>
 			renderInstall(location.path, plan, null, sql)
@@ -635,7 +639,7 @@ export async function runInstallCommand(ctx: Context, opts: InstallOptions): Pro
 		);
 	}
 	// not conditioned on --db: an --asset can land a database too, and a silently ignored flag is worse
-	if (opts.repack === true) {
+	if (opts.repack === true && sql !== null) {
 		ctx.io.out(`${location.path}$ bun run ${sql}`);
 		const code = await ctx.runner.spawn('bun', ['run', sql], {
 			cwd: location.path,
@@ -659,7 +663,7 @@ function renderInstall(
 	workspace: string,
 	plan: CopyPlan,
 	applied: ReturnType<typeof applyCopy> | null,
-	sql: string
+	sql: string | null
 ): string[] {
 	const lines = [
 		...kv([
@@ -690,8 +694,12 @@ function renderInstall(
 	if (db !== undefined && db.verdict !== 'identical') {
 		lines.push(
 			'',
-			'the database is in place and the chunks the worker replays are not; regenerate them:',
-			`  cd ${workspace} && bun run ${sql}`
+			...(sql === null
+				? [`the database is in place, but ${NO_PACK_SCRIPT}`]
+				: [
+						'the database is in place and the chunks the worker replays are not; regenerate them:',
+						`  cd ${workspace} && bun run ${sql}`
+					])
 		);
 	}
 	return lines;

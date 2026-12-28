@@ -216,6 +216,17 @@ function checkWranglerConfig(ctx: Context, workspace: string, config: string): V
  */
 async function checkScrub(ctx: Context, workspace: string): Promise<ValidationCheck> {
 	const check = packScript(ctx.files, workspace, 'scrub:check');
+	// `bun run` exits 1 for a missing script, which would read as a shipped secret
+	if (check === null) {
+		return {
+			id: 'scrub',
+			ran: false,
+			ok: false,
+			title: 'this worker has no pack scrubber to run',
+			detail: 'its build scans for secrets while packing; drangler cannot re-check the pack yet',
+			fix: null
+		};
+	}
 	const result = await ctx.runner.run('bun', ['run', check], {
 		cwd: workspace,
 		timeoutMs: 5 * 60_000

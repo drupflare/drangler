@@ -40,22 +40,29 @@ export function isWorkerCheckout(files: FileHost, dir: string): boolean {
 	}
 }
 
+/** where a migrated site database lands in a workspace, which is what the sql pack step reads */
+export const SITE_DB_PATH = 'assets/drupal/site.sqlite';
+
+export const NO_PACK_SCRIPT =
+	'this worker has no script that rebuilds the replay chunks, and drangler cannot do it yet';
+
 /**
- * What this checkout calls one of the Drupal pack scripts.
+ * What this checkout calls one of the Drupal pack scripts, or null when it has none.
  *
- * The worker moved them under `assets:drupal:` and kept no alias, and a release from before that,
- * which is what a new user clones, still has `assets:`.
+ * Releases through 1.0.x have `assets:` names, some with a `drupal:` part; 1.1.0 has neither.
  */
-export function packScript(files: FileHost, workspace: string, step: string): string {
+export function packScript(files: FileHost, workspace: string, step: string): string | null {
 	const renamed = `assets:drupal:${step}`;
+	const plain = `assets:${step}`;
 	try {
 		const pkg = files.readText(inWorkspace(workspace, 'package.json'));
 		const { scripts } = JSON.parse(pkg) as { scripts?: Record<string, unknown> };
 		if (scripts?.[renamed] !== undefined) return renamed;
+		if (scripts !== undefined && scripts[plain] === undefined) return null;
 	} catch {
 		// an unreadable checkout is reported by its own check
 	}
-	return `assets:${step}`;
+	return plain;
 }
 
 /**
