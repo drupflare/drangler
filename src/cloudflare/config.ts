@@ -172,7 +172,9 @@ export interface AccountFacts {
 }
 
 /**
- * The `PLAN` var against the account it will run on.
+ * The `PLAN` var against the account it will run on, for a worker before 1.1.0.
+ *
+ * Later workers have no plan setting, so a config that declares none is not judged.
  *
  * This check lives here rather than in the worker because the worker cannot make it: a Worker has
  * no way to ask which plan its own account is on, so `PLAN` is a config var somebody sets by hand
@@ -187,21 +189,13 @@ function planFinding(config: WranglerConfig, facts: AccountFacts): ConfigFinding
 	const declared = config.vars?.['PLAN'];
 	const stated = typeof declared === 'string' ? declared.toLowerCase() : null;
 	const actual = facts.workersPlan;
-	if (actual === undefined) return null;
+	if (actual === undefined || stated === null) return null;
 	if (actual === 'unknown') {
 		return {
 			id: 'plan-unknown',
 			severity: 'note',
 			title: 'the account plan could not be read',
-			detail: `\`PLAN\` says \`${stated ?? 'unset'}\` and the subscription list carried no Workers rate plan to compare it against, so this was not checked rather than passed`
-		};
-	}
-	if (stated === null) {
-		return {
-			id: 'plan-unset',
-			severity: 'warning',
-			title: `no \`PLAN\` var, and the account is on the ${actual} plan`,
-			detail: 'the worker reads `PLAN` to decide whether to spend the paid tiers; unset, it takes the free path on an account that may be paying for more'
+			detail: `\`PLAN\` says \`${stated}\` and the subscription list carried no Workers rate plan to compare it against, so this was not checked rather than passed`
 		};
 	}
 	if (stated === actual) return null;

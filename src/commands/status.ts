@@ -30,7 +30,7 @@ export interface SiteStatus {
 	/** the tier that answered, which says how much of the stack the request actually touched */
 	tier: string | null;
 	generation: number | null;
-	/** `x-cfw-account-plan`: what the account is billed on; null on a worker at contract v1 */
+	/** `x-cfw-account-plan`: sent by a worker at contract v2 before 1.1.0, else null */
 	accountPlan: string | null;
 	/** `x-cfw-plan`: which edge-plan tier answered, or the reason none did. Not a billing plan */
 	planTier: string | null;
@@ -181,11 +181,10 @@ export async function runStatus(
 			'the diagnostic routes answer on this deployment; /sql and /restore are reachable and should be closed'
 		);
 	}
-	if (status.accountPlan === null) {
+	// a worker from 1.1.0 has no plan setting, so only v1 leaves it unknown
+	if (status.headerVersion !== null && status.headerVersion < 2) {
 		status.notes.push(
-			status.headerVersion !== null && status.headerVersion < 2
-				? `this worker reports header contract v${status.headerVersion}, which sent the account plan on x-cfw-plan alongside two other meanings; the account plan is unknown rather than free`
-				: 'no x-cfw-account-plan on the response, so the account plan is unknown rather than free'
+			`this worker reports header contract v${status.headerVersion}, which sent the account plan on x-cfw-plan alongside two other meanings; the account plan is unknown rather than free`
 		);
 	}
 
@@ -195,7 +194,9 @@ export async function runStatus(
 			['reachable', status.reachable ? 'yes' : 'no'],
 			['answered by', status.tier ?? '-'],
 			['generation', status.generation === null ? '-' : String(status.generation)],
-			['account plan', status.accountPlan ?? 'unknown'],
+			...(status.accountPlan === null
+				? []
+				: ([['account plan', status.accountPlan]] as [string, string][])),
 			['plan tier', status.planTier ?? '-'],
 			[
 				'header contract',
