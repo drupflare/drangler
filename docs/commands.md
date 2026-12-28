@@ -23,7 +23,13 @@ on stdout.
 | ------------------------ | ----------------------------------------------------------------------------- |
 | `health [target]`        | Probe a deployed worker or a VPS Drupal and report what answered.             |
 | `site claim`             | Mint the administrator password and the owner token.                          |
-| `site upgrade [target]`  | Deploy, wait for the replay, then run the update chain.                       |
+| `site upgrade [target]`  | Bring a site to the current release and run its database updates.             |
+| `site health`            | Read a site's health.                                                         |
+| `site revisions`         | List the code history, newest first.                                          |
+| `site revert <revision>` | Put an earlier revision back.                                                 |
+| `site rollback`          | Go back to an earlier release. Needs the dashboard.                           |
+| `site admin-password`    | Set a new Drupal administrator password and print it once.                    |
+| `site rename`, `cleanup` | Rename a site, or clean up a failed create. Needs the dashboard.              |
 | `site updb [target]`     | Read the Drupal update chain, and drive one step of it.                       |
 | `site invalidate`        | Purge a site cache, by tag or by bumping the generation.                      |
 | `heal [target]`          | Report the repair ladder. `--release` clears a quarantine.                    |
@@ -90,6 +96,8 @@ These commands use a dashboard API key. They need no owner token. Run `drangler 
 | `environments list`, `create`, `delete`                                   | Manage staging and dev copies.                                          |
 | `previews list`, `create`, `delete`                                       | Manage temporary previews.                                              |
 | `remotes list`, `pull`                                                    | List attached repositories and pull one.                                |
+| `repairs list`, `run`, `undo`                                             | List the repairs made on a site, run one, or undo one.                  |
+| `sites admin-password`                                                    | Set a new Drupal administrator password and print it once.              |
 | `budget get`, `set`, `usage`                                              | Read and set the spend budget, and read usage.                          |
 | `domains list`, `attach`, `release`                                       | List a site's domains. `attach` and `release` print the dashboard link. |
 | `keys list`                                                               | List the organization's API keys. Secrets are never shown.              |

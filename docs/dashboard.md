@@ -3,8 +3,8 @@
 Sign in to the Drupflare dashboard, then list, create, upgrade and roll back sites from a terminal.
 These commands use an API key. They need no owner token and no project checkout.
 
-`drangler site` is the other path. It talks to one site directly with that site's owner token. See
-[Commands](commands.md) for both groups.
+`drangler site` holds the commands for one site, whether the dashboard runs it or you do. See
+[Where a Site Lives](#where-a-site-lives).
 
 ## Sign In
 
@@ -17,19 +17,54 @@ lasts. The default is 30 days. drangler stores an API key named for your machine
 organization and those permissions. The key appears on the dashboard's API Keys page as a connected
 app.
 
-Nothing is stored if you cancel, or if the sign-in takes longer than five minutes.
+Nothing is stored if you cancel, or if the sign-in does not finish.
 
 | Flag                  | Meaning                                                                  |
 | --------------------- | ------------------------------------------------------------------------ |
-| `--no-browser`        | Print the sign-in address on stderr instead of opening a browser.        |
+| `--read`              | Ask only to read. `--scope` adds to it.                                  |
 | `--scope <scopes...>` | The permissions to ask for, separated by spaces or commas.               |
+| `--no-browser`        | Print the sign-in address on stderr instead of opening a browser.        |
+| `--code`              | Sign in from a machine with no browser. See below.                       |
 | `--org <id>`          | The organization to ask for. You still choose it in the browser.         |
 | `--api-key <key>`     | Store this key instead of signing in. `DRUPFLARE_API_KEY` does the same. |
 | `--dashboard-url`     | A different dashboard. Also `DRUPFLARE_DASHBOARD_URL`.                   |
 
-Without `--scope`, `login` asks for permission to read, create, update and roll back sites, and to
-read and retry operations. Untick any of them in the browser. A key you paste with `--api-key` is
-checked against the dashboard before it is stored.
+Without `--scope`, `login` asks for permission to:
+
+- read, create, update and roll back sites
+- change a site's code
+- see, run and undo repairs
+- run maintenance on a site, which includes changing its sign-in provider
+- see and install modules, see restore points, and make backups
+- read and retry operations
+
+Untick any of them in the browser. A key you paste with `--api-key` is checked against the dashboard
+before it is stored.
+
+Use `--read` where a saved key should change nothing:
+
+```sh
+drangler login --read
+```
+
+### Without a Browser
+
+On a server you reach over SSH, `--code` prints an address. Open it in a browser on any machine,
+approve, and paste the code the page shows back into the terminal.
+
+```sh
+drangler login --code
+```
+
+Only paste the code into a terminal where you ran `drangler login --code` yourself, and never send it
+to anyone. Whoever holds the code and started that sign-in gets a key for your organization. If a
+dashboard does not offer code sign-in yet, the command says so.
+
+### In CI
+
+CI needs no sign-in. Make a key on the dashboard's API Keys page, keep it in your CI secrets, and set
+`DRUPFLARE_API_KEY`. Every command uses it. `drangler login --api-key` also works with no terminal,
+and stores the key. With `CI` set and no key, `login` stops at once instead of waiting for a browser.
 
 Check the result with:
 
@@ -117,6 +152,67 @@ After you link, every `sites`, `ops` and owner command uses the linked site when
 site named on the command line wins over the link. `sites unlink` removes the block and keeps the
 rest of the file.
 
+## Where a Site Lives
+
+You type the same command for every site. drangler works out how to reach it.
+
+A site the dashboard lists, managed or self-managed, is reached through the dashboard. It takes a
+restore point before a change and keeps the history. drangler finds the site by the project link, by
+a site id or name you give, or, when you are signed in, by its hostname. A linked project needs you
+signed in. A self-hosted site, and any site the dashboard does not list, is reached directly with its
+owner token and your `wrangler` login. If you are signed out, have no owner token, and the site says
+it is managed, drangler tells you to run `drangler login`.
+
+| Command                              | For a site in the dashboard                 |
+| ------------------------------------ | ------------------------------------------- |
+| `site upgrade`                       | The dashboard upgrade                       |
+| `site health`                        | The dashboard health tree                   |
+| `site revisions`, `modify revisions` | The dashboard code history                  |
+| `site revert`, `modify activate`     | Put an earlier revision back                |
+| `modify require`, `enable`           | The dashboard module install and enable     |
+| `push`, `modify release`             | Send code through the dashboard             |
+| `site admin-password`                | A new administrator password, printed once  |
+| `domain add`, `remove`, `list`       | The hosting domains                         |
+| `recover`                            | Restore points; a restore is in the browser |
+
+These send the same calls to the site as before, with the dashboard making them for you:
+
+- `heal`, `audit`, `reconcile`, `sweep`
+- `site updb`, `site invalidate`
+- `setup cloudflare`, `mail` and `identity`
+- `modify list`, `status`, `diff`, `drop`
+- `migrate export`, always in chunks
+
+Reading needs the `site.maintenance.read` permission and a change needs `site.maintenance.run`;
+`login` asks for both. Two need a permission you name with `--scope`: the export needs
+`site.database.export`, and setting a sign-in provider needs `site.identity.set`, which only an
+organization owner or admin can hold. If the dashboard holds no owner token for your self-managed
+site, drangler uses yours. `--site-name` does not apply to these.
+
+`site claim` and `recover-token` refuse a site in the dashboard, which already holds its owner token.
+`site rollback`, `rename` and `cleanup` need the site in the dashboard. A local `dev` site and
+`domain --local` are never looked up.
+
+`sites upgrade`, `rollback`, `health`, `revisions`, `revert`, `rename`, `cleanup`, `admin-password`
+and `domains list`, `attach`, `release` are the same commands under their older names.
+
+## Administrator Password
+
+```sh
+drangler site admin-password --yes
+```
+
+This sets a new password for the Drupal administrator and prints the username and password once.
+Nothing stores it. Run it again to get a new one. For a site in the dashboard the key needs
+`site.admin-password.reset`, which `login` does not ask for by default:
+
+```sh
+drangler login --read --scope site.admin-password.reset
+```
+
+The dashboard drops this permission, `site.database.export` and `site.identity.set` from a key that
+has been idle for an hour. Sign in again when it asks.
+
 ## Push Code
 
 ```sh
@@ -181,6 +277,7 @@ These commands act on one site. Pick it with `--in <site>`, or use the linked si
 | `environments list`, `create --kind`, `delete <id>`              | Staging and dev copies.                                                  |
 | `previews list`, `create`, `delete <id>`                         | Temporary copies. `--ttl-hours` sets when one is deleted, from 1 to 336. |
 | `remotes list`, `pull <id>`                                      | Repositories attached to the site.                                       |
+| `repairs list`, `run <repair>`, `undo <id>`                      | See what was repaired, run a repair, or undo one.                        |
 | `budget get`, `set --percent --enforcement`                      | The spend budget. `--org-wide` covers the organization.                  |
 | `usage [--month YYYY-MM]`                                        | Views per day. `--org-wide` covers the organization.                     |
 | `domains list`                                                   | The domains that serve the site.                                         |
